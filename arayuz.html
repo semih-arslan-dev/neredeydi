@@ -4,19 +4,26 @@
 <meta charset="utf-8">
 <title>Neredeydi</title>
 <link rel="icon" href="/favicon.ico">
+<script>
+/* tema: sayfa cizilmeden once (beyaz parlama olmasin) */
+(function(){ const t = localStorage.getItem("nd_theme") || "auto";
+  const dark = t==="dark" || (t==="auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const z = {small:0.9, normal:1, large:1.12, xlarge:1.25}[localStorage.getItem("nd_font")||"normal"] || 1;
+  document.documentElement.style.setProperty("--z", z);
+  addEventListener("DOMContentLoaded", () => { document.body.style.zoom = z; if(localStorage.getItem("nd_density")==="compact") document.body.classList.add("compact"); }); })();
+</script>
 <style>
 :root{
   --bg:#f5f0fd; --panel:#ffffff; --side:#ece3fb; --text:#25193f; --muted:#6e6189; --faint:#a397bb;
   --line:#e2d7f5; --hover:#f3ecfe; --sel:#ebdffe; --sel-line:#c7aef5; --accent:#7c3aed; --accent-2:#6d28d9;
   --accent-soft:#f0e7ff; --danger:#c4320a; --danger-soft:#fff1ec; --hit:#fde68a; --shadow:0 1px 2px rgba(60,20,110,.07),0 4px 16px rgba(60,20,110,.08);
 }
-@media (prefers-color-scheme: dark){
-  :root{
+:root[data-theme="dark"]{
     --bg:#2a1f4a; --panel:#352860; --side:#241a42; --text:#f1ebff; --muted:#c0b2e0; --faint:#8f80b3;
     --line:#4a3a7d; --hover:#41316f; --sel:#553f94; --sel-line:#7d62c9; --accent:#b48cff; --accent-2:#c9a8ff;
     --accent-soft:#44336f; --danger:#ff8a6b; --danger-soft:#4a2a3a; --hit:#7a5a1a; --shadow:0 1px 2px rgba(15,5,35,.35),0 4px 16px rgba(15,5,35,.3);
   }
-}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
   font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
@@ -68,7 +75,7 @@ svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
   cursor:pointer;white-space:nowrap;font-size:13px}
 .chip:hover{border-color:var(--sel-line)}
 .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-@media (prefers-color-scheme: dark){.chip.on,.btn.pri{color:#1e1238 !important}}
+[data-theme="dark"] .chip.on,[data-theme="dark"] .btn.pri{color:#1e1238 !important}
 .chip .n{font-size:11.5px;font-weight:600;opacity:.65;margin-left:1px}
 .chip.on .n{opacity:.9}
 .chip.zero{opacity:.45}
@@ -97,7 +104,7 @@ svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .warnv{display:flex;gap:8px;align-items:flex-start;margin-top:10px;background:#fff7e6;color:#8a5300;border:1px solid #f5c86a;border-radius:10px;padding:8px 10px;font-size:12.5px}
 .warnv svg{width:16px;height:16px;margin-top:1px}
 .warnv a{color:inherit;font-weight:700}
-@media (prefers-color-scheme: dark){.warnv{background:#3a2c10;color:#f5c86a;border-color:#6b4f12}}
+[data-theme="dark"] .warnv{background:#3a2c10;color:#f5c86a;border-color:#6b4f12}
 .mini{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;padding:6px 6px;border-radius:9px;cursor:pointer}
 .mini:hover{background:var(--hover)}
 .mini .badge{width:32px;height:32px;font-size:9.5px}
@@ -118,7 +125,7 @@ svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .hgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,13px);gap:3px}
 .hc{width:13px;height:13px;border-radius:3px;background:var(--line);cursor:pointer;border:1px solid transparent}
 .hc.l1{background:#e0cffd}.hc.l2{background:#c09cf8}.hc.l3{background:#9a62f0}.hc.l4{background:#6d28d9}
-@media (prefers-color-scheme: dark){.hc.l1{background:#4e3a86}.hc.l2{background:#7350b8}.hc.l3{background:#9b72e6}.hc.l4{background:#d0b3ff}}
+[data-theme="dark"] .hc.l1{background:#4e3a86}[data-theme="dark"] .hc.l2{background:#7350b8}[data-theme="dark"] .hc.l3{background:#9b72e6}[data-theme="dark"] .hc.l4{background:#d0b3ff}
 .hc.sel{border-color:var(--text);outline:1px solid var(--text)}
 .hc.fut{visibility:hidden}
 .hdays{display:grid;grid-template-rows:repeat(7,13px);gap:3px;font-size:10px;color:var(--faint);line-height:13px}
@@ -146,7 +153,7 @@ svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .gbtn.sel{color:var(--accent)}
 .gbtn.sel:hover{background:var(--accent-soft);border-color:var(--accent)}
 .pill.blue{background:#f0e7ff;color:#6d28d9}
-@media (prefers-color-scheme: dark){.pill.blue{background:#44336f;color:#d6c2ff}}
+[data-theme="dark"] .pill.blue{background:#44336f;color:#d6c2ff}
 .cmp{display:grid;grid-template-columns:1fr auto 1fr auto;gap:10px;align-items:center}
 .cmpbox{border:1px dashed var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;color:var(--muted);cursor:pointer;min-width:0}
 .cmpbox:hover{border-color:var(--accent)}
@@ -179,7 +186,7 @@ svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .zitem svg{width:16px;height:16px;color:var(--muted)}
 .zitem small{margin-left:auto;color:var(--faint)}
 .pill.gray{background:var(--bg);color:var(--muted)}
-@media (prefers-color-scheme: dark){.pill.ok{background:#173a24;color:#6fdd8b}}
+[data-theme="dark"] .pill.ok{background:#173a24;color:#6fdd8b}
 .recent{position:absolute;z-index:30;left:0;right:0;top:60px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
   box-shadow:0 12px 32px rgba(0,0,0,.18);padding:6px;display:none}
 .recent.open{display:block}
@@ -228,6 +235,38 @@ svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .row.del .nm{color:var(--danger)}
 .pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--danger-soft);color:var(--danger);margin-right:6px;vertical-align:1px}
 mark{background:var(--hit);color:inherit;border-radius:3px;padding:0 1px}
+mark.cur{outline:2px solid var(--accent);outline-offset:1px}
+.pvfind{display:flex;gap:6px;align-items:center;margin-bottom:8px;position:sticky;top:0;background:var(--panel);padding:2px 0 6px;z-index:2}
+.pvfind input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font:inherit;font-size:12.5px;background:var(--panel);color:var(--text);outline:0;user-select:text}
+.pvfind input:focus{border-color:var(--accent)}
+.pvfind .n{font-size:12px;color:var(--muted);min-width:44px;text-align:right}
+.pvfind button{border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;width:26px;height:26px;color:var(--text)}
+.setg{display:flex;flex-direction:column;gap:16px;max-height:64vh;overflow:auto;padding-right:4px}
+.setg h4{margin:0 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.setg label{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;padding:4px 0;cursor:pointer}
+.setg label small{display:block;color:var(--muted);font-size:12px}
+.setg .seg2{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.setg .seg2 button{border:0;background:var(--panel);padding:6px 14px;cursor:pointer;font-size:13px;color:var(--text)}
+.setg .seg2 button.on{background:var(--accent);color:#fff}
+[data-theme="dark"] .setg .seg2 button.on{color:#1e1238}
+.exl div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:var(--bg);margin-bottom:4px;font-size:12.5px;word-break:break-all}
+.exl button,.setg .lnkb{border:0;background:none;color:var(--accent);cursor:pointer;font-size:12.5px;padding:0;white-space:nowrap}
+.dtchips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
+.dtchips button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12.5px;color:var(--text)}
+.dtchips button b{color:var(--muted);font-weight:600;margin-left:3px}
+.dtchips button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.settabs{display:grid;grid-template-columns:180px 1fr;gap:18px;min-height:420px}
+.setnav{display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line);padding-right:12px}
+.setnav button{display:flex;align-items:center;gap:9px;border:0;background:none;padding:8px 10px;border-radius:8px;cursor:pointer;text-align:left;font-size:13.5px;color:var(--text)}
+.setnav button:hover{background:var(--hover)}
+.setnav button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.setnav svg{width:16px;height:16px}
+.app{height:calc(100vh / var(--z, 1))}
+body.compact .row{padding-top:3px;padding-bottom:3px}
+body.compact .row .badge{transform:scale(.82)}
+body.compact .row .sub{font-size:12px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px;align-items:center}
+.keys kbd{background:var(--bg);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 7px;font:12px/1.6 Consolas,monospace;white-space:nowrap}
 
 .badge{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.2px;overflow:hidden;position:relative}
 .badge img{width:100%;height:100%;object-fit:cover}
@@ -289,7 +328,7 @@ mark{background:var(--hit);color:inherit;border-radius:3px;padding:0 1px}
 .modal{position:fixed;inset:0;background:rgba(30,12,60,.5);display:none;align-items:center;justify-content:center;z-index:70}
 .modal.open{display:flex}
 .tbtn.livepill{background:var(--accent);color:#fff;border-color:transparent;font-weight:600}
-@media (prefers-color-scheme: dark){ .tbtn.livepill{color:#1d1236} }
+[data-theme="dark"] .tbtn.livepill{color:#1d1236}
 .unote{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--accent-soft);font-size:13px;white-space:pre-wrap;user-select:text}
 .unote svg{width:16px;height:16px;margin-top:1px;color:var(--accent)}
 .unote span{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -297,6 +336,45 @@ mark{background:var(--hit);color:inherit;border-radius:3px;padding:0 1px}
 .notearea{width:100%;min-height:70px;margin-top:10px;border:1px solid var(--accent);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;background:var(--panel);color:var(--text);resize:vertical;outline:0;user-select:text}
 .notebtns{display:flex;gap:8px;margin-top:6px}
 .row .sub .unotei{color:var(--accent);font-weight:600}
+.evt{font-weight:600;color:var(--accent)}
+.evt.k-deleted{color:var(--danger)}
+.evt.k-renamed,.evt.k-moved{color:#b7791f}
+.evt.k-created,.evt.k-restored,.evt.k-copied{color:#1a7f37}
+.evt.k-opened,.evt.k-contents{color:var(--muted)}
+[data-theme="dark"] .evt.k-renamed,[data-theme="dark"] .evt.k-moved{color:#f5c86a}
+[data-theme="dark"] .evt.k-created,[data-theme="dark"] .evt.k-restored,[data-theme="dark"] .evt.k-copied{color:#6fdd8b}
+.hist{display:flex;flex-direction:column}
+.tlhead{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.tlhead .btn{padding:4px 10px}
+.tllbl{font-size:14px}
+.seg2{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg2 button{border:0;background:var(--panel);padding:5px 13px;cursor:pointer;font-size:13px;color:var(--text)}
+.seg2 button.on{background:var(--accent);color:#fff}
+[data-theme="dark"] .seg2 button.on{color:#1e1238}
+.tlbars{display:flex;gap:6px;align-items:stretch;height:110px;margin:4px 0 8px}
+.tlbar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;border:0;background:none;cursor:pointer;padding:0;min-width:0;color:var(--muted);font-size:11.5px}
+.tlbar i{display:block;width:100%;max-width:56px;min-height:2px;background:#c09cf8;border-radius:6px 6px 0 0}
+.tlbar:hover i{background:#9a62f0}
+.tlbar.sel i{background:var(--accent)}
+.tlbar .v{font-size:11px;color:var(--text)}
+.tlbar.fut{visibility:hidden}
+.tlbars.thin{gap:3px}
+.tlbars.thin .v{font-size:9.5px}
+.pjs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-top:6px}
+.pjmore{border:0;background:none;color:var(--accent);cursor:pointer;font-size:12.5px;padding:4px 0}
+.pj{position:relative;overflow:hidden;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:5px 9px 7px;cursor:pointer;display:flex;flex-direction:column;gap:0;color:var(--text)}
+.pj b{font-size:13px;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pj b svg{width:15px;height:15px;color:#d99a00;flex:none}
+.pj span{font-size:12.5px}
+.pj small{font-size:11.5px;color:var(--muted)}
+.pj i{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);opacity:.55}
+.pj.on{border-color:var(--accent);background:var(--accent-soft)}
+.tlstat{display:flex;gap:8px;align-items:baseline}
+.tlstat b{font-size:18px}
+.tlstat span{color:var(--muted);font-size:12.5px}
+#tlSum{display:flex;flex-direction:column;gap:2px;min-width:240px;flex:1}
+.hist div{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px}
+.hist small{color:var(--muted)}
 .row .sub .remi{color:#b7791f;font-weight:600}
 .row .sub .remi.late{color:var(--danger)}
 .qbadge{margin-left:auto;background:var(--danger);color:#fff;border-radius:999px;font-size:11px;font-weight:700;padding:0 7px;line-height:18px}
@@ -415,6 +493,7 @@ mark{background:var(--hit);color:inherit;border-radius:3px;padding:0 1px}
           <label><input type="checkbox" id="o_del" checked><div>Silinmiş dosyaları da göster<small>Geri Dönüşüm Kutusu'ndakiler kırmızı görünür</small></div></label>
         </div>
       </div>
+      <button class="tbtn" id="setBtn" title="Tema, kısayollar, taranmayacak klasörler, güncellemeler"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ayarlar</button>
       <button class="tbtn" id="saveSearch" title="Bu aramayı (kelime, tür, tarih, konum…) sol menüye kaydet; tek tıkla yeniden çalıştırın"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Aramayı kaydet</button>
       <button class="tbtn" id="export" title="Sonuç listesini Excel'de açılabilen dosyaya kaydet"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Excel'e aktar</button>
       <button class="tbtn livepill" id="livePill" style="display:none" title="Tarama beklemeden eklendi — göster"></button>
@@ -480,6 +559,10 @@ const I = {
   imgpdf:'<rect x="3" y="4" width="12" height="10" rx="1.5"/><path d="m3 12 4-4 5 5"/><path d="M14 10h4l3 3v8h-9v-5"/>',
   shrink:'<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  keyb:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  shield:'<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  doctype:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15h6M9 18h3"/><circle cx="17.5" cy="17.5" r="3.5" fill="var(--panel)"/><path d="m16 17.5 1 1 2-2"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   printer:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
@@ -503,12 +586,12 @@ const TYPES = [["all","Tümü",""],["dir","Klasör","#f4b400"],["word","Word","#
   ["ppt","PowerPoint","#c4461f"],["img","Resim","#7c3aed"],["video","Video","#e26a12"],["audio","Müzik","#0e9384"],
   ["text","Metin","#5d6b82"],["zip","Arşiv","#8a6d3b"],["mail","E-posta","#0b76d1"],["app","Program","#344054"]];
 const QUICK = [["opened","Son açtıklarım","clock"],["frequent","Sık açtıklarım","fire"],["timeline","Zaman tüneli","cal"],["recent","Son değiştirdiklerim","edit"],
-  ["downloads","Son indirilenler","download"],["starred","Yıldızlılar","star"],["notes","Notlu dosyalar","note"],["reminders","Hatırlatmalar","bell"],["deleted","Silinen dosyalar","bin"],["gone","Kaybolan dosyalar","ghost"],["sources","Nereden indirdim?","globe"],
+  ["downloads","Son indirilenler","download"],["starred","Yıldızlılar","star"],["doctypes","Belge türleri","doctype"],["kvkk","KVKK taraması","shield"],["notes","Notlu dosyalar","note"],["reminders","Hatırlatmalar","bell"],["deleted","Silinen dosyalar","bin"],["gone","Kaybolan dosyalar","ghost"],["sources","Nereden indirdim?","globe"],
   ["unsaved","Kurtarılan Office belgeleri","rescue"],["big","En büyük dosyalar","big"],["dupes","Kopya dosyalar","copy"],["similar","Benzer fotoğraflar","photos"],
   ["oldbig","Eski büyük dosyalar","archive"],["space","Disk alanı","pie"],["organize","İndirilenleri düzenle","sort"],["compare","Klasör karşılaştır","compare"],["cleanup","Temizlik","broom"]];
 
 /* ---------------- durum */
-const S = {q:"", mode:"name", type:"all", date:"", size:"", loc:"all", preset:null, in_path:false, hide_sys:true, show_del:true, smart:true, tag:null};
+const S = {q:"", mode:"name", type:"all", date:"", size:"", loc:"all", preset:null, in_path:false, hide_sys:true, show_del:true, smart:true, tag:null, dtype:null};
 let rows = [], view = [], rendered = 0, cur = -1, selSet = new Set(), sid = 0, needles = [], customLoc = null, lastInfo = "";
 
 /* ---------------- yardimcilar */
@@ -578,7 +661,7 @@ function buildSide(locs){
     + `<button data-l="__pick">${svg("folderpick")}<span class="lbl" id="pickLbl">Klasör seç…</span></button>`;
   $("#quick").onclick = e => { const b=e.target.closest("button"); if(!b) return; const k=b.dataset.p;
     if(k==="organize"){ organizeModal(null); return; }
-    S.preset=k; S.tag=null; S.q=""; $("#q").value=""; S.date=""; S.size=""; S.loc="all"; S.type="all"; $("#date").value=""; $("#size").value=""; if(S.mode==="content") setMode("name");
+    S.preset=k; S.tag=null; S.dtype=null; S.q=""; $("#q").value=""; S.date=""; S.size=""; S.loc="all"; S.type="all"; $("#date").value=""; $("#size").value=""; if(S.mode==="content") setMode("name");
     syncUI(); search(); };
   $("#locs").onclick = async e => { const b=e.target.closest("button"); if(!b) return; let k=b.dataset.l;
     if(k==="__pick"){ toast("Klasör seçme penceresi açılıyor…"); let r; try { r = await api("/api/pickfolder", {}, "pick", 600000); } catch(e){ return; } if(!r.path) return; customLoc=r.path; k=r.path;
@@ -587,7 +670,7 @@ function buildSide(locs){
   syncUI();
 }
 /* konum secilince, konuma gore suzulemeyen ekranlardan normal listeye gec */
-const NO_LOC = new Set(["timeline","space","compare","gone","sources","cleanup","opened","frequent","notes","reminders"]);
+const NO_LOC = new Set(["timeline","space","compare","gone","sources","cleanup","opened","frequent","notes","reminders","doctypes","kvkk"]);
 function leaveSpecial(){ if(NO_LOC.has(S.preset)){ S.preset = null; $("#extra").classList.remove("on"); } }
 function syncUI(){
   document.querySelectorAll("#quick button").forEach(b=>b.classList.toggle("on", b.dataset.p===S.preset));
@@ -766,7 +849,8 @@ async function search(){
   if(S.preset!=="space" && S.preset!=="timeline") navNote();
   needles = (S.q||"").split(/\s+/).filter(w=>w && !/[*?]/.test(w)).map(norm);
   const hasQ = S.q.trim() || S.type!=="all" || S.date || S.size || S.loc!=="all" || S.preset || S.tag;
-  $("#extra").classList.toggle("on", S.preset==="timeline" || S.preset==="compare"); $("#smart").classList.remove("on");
+  $("#extra").classList.toggle("on", S.preset==="timeline" || S.preset==="compare" || S.preset==="doctypes");
+  if(S.preset==="doctypes" && !$("#extra .dtchips")) $("#extra").innerHTML = `<div class="dtchips"><span class="note">Belge türleri yükleniyor…</span></div>`; $("#smart").classList.remove("on");
   if(S.preset==="timeline"){ timelineLoad(my); return; }
   if(S.preset==="compare"){ compareLoad(my); return; }
   if(!hasQ){ rows=[]; view=[]; renderList(); showEmpty("start"); setCount(""); preview(null); prog(null); setCounts(null); return; }
@@ -780,8 +864,9 @@ async function search(){
     if(my!==sid) return;
     if(!res.busy) break;
     if(!rows.length || rows[0].grp===undefined){ rows=[]; view=[]; renderList(); }
-    showEmpty("simbusy"); prog(res.total ? Math.max(0.03, res.done/res.total) : 0.05);
-    setCount(res.total ? `Fotoğraflar inceleniyor… ${fmtNum(res.done)} / ${fmtNum(res.total)} — ilk seferde biraz sürer, sonra anında açılır` : "Fotoğraflar listeleniyor…");
+    showEmpty(res.special==="similar" ? "simbusy" : res.special==="kvkk" ? "kvbusy" : "dtbusy"); prog(res.total ? Math.max(0.03, res.done/res.total) : 0.05);
+    const bt = res.busy_text || "Fotoğraflar inceleniyor";
+    setCount(res.total ? `${bt}… ${fmtNum(res.done)} / ${fmtNum(res.total)} — ilk seferde biraz sürer, sonra anında açılır` : `${bt}…`);
     await new Promise(r => setTimeout(r, 1500));
     if(my!==sid) return;
   }
@@ -849,6 +934,17 @@ function applySort(){
 let lastSuggest = null;
 function specialCount(res){
   const s = res.summary || {};
+  if(res.special==="doctypes"){
+    const sm = s.types || [];
+    $("#extra").innerHTML = `<div class="dtchips"><button data-dt="" class="${!S.dtype?"on":""}">Tümü <b>${fmtNum(s.total)}</b></button>${sm.map(([k,l,n])=>`<button data-dt="${k}" class="${S.dtype===k?"on":""}">${esc(l)} <b>${fmtNum(n)}</b></button>`).join("")}</div>`;
+    $("#extra").querySelectorAll("[data-dt]").forEach(b => b.onclick = () => { S.dtype = b.dataset.dt || null; search(); });
+    if(!rows.length) showEmpty("nodt");
+    setCount(rows.length ? `${fmtNum(rows.length)} belge${S.dtype?"":" türüne göre gruplandı"} — içeriklerine bakılarak otomatik tanındı${s.partial?" (inceleme sürüyor, liste büyüyecek)":""}` : "Tanınan belge yok");
+    return; }
+  if(res.special==="kvkk"){
+    if(!rows.length) showEmpty("nokvkk");
+    setCount(rows.length ? `${fmtNum(s.high)} yüksek, ${fmtNum(s.mid)} orta, ${fmtNum(s.low)} düşük riskli dosya — gereksizleri çöpe atın, gerekenleri erişimi kısıtlı bir klasöre taşıyın (sağ tık → Bir klasörde topla)${s.partial?" · inceleme sürüyor":""}` : "Kişisel veri içeren dosya bulunamadı");
+    return; }
   if(res.special==="reminders"){ if(!rows.length) showEmpty("norem"); setCount(rows.length ? `${fmtNum(s.n)} hatırlatma` + (s.due ? ` · ${fmtNum(s.due)} tanesinin zamanı geldi` : "") + " — işiniz bitince sağdan “Tamamlandı” deyin" : "Hatırlatma yok"); return; }
   if(res.special==="notes"){ if(!rows.length) showEmpty("nonotes"); setCount(rows.length ? `Not yazdığınız ${fmtNum(rows.length)} dosya — en son not yazılan üstte` : "Henüz not yok"); return; }
   if(res.special==="frequent"){ if(!rows.length) showEmpty("nofreq"); setCount(rows.length ? `Neredeydi'den en çok açtığınız ${fmtNum(rows.length)} dosya` : "Henüz bir şey açmadınız"); return; }
@@ -940,12 +1036,72 @@ let tlDays = {}, tlDay = null;
 const TR_DAYS = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
 const TR_MON = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+let tlMode = localStorage.getItem("nd_tlmode") || "day", tlProj = null, tlData = null;
+const fmtMin = m => !m ? "—" : m < 60 ? `${m} dk` : `${Math.floor(m/60)} sa${m%60 ? " " + (m%60) + " dk" : ""}`;
+const hhmm = ts => ts ? new Date(ts*1000).toLocaleTimeString("tr-TR", {hour:"2-digit", minute:"2-digit"}) : "";
+function tlRange(){
+  const d = new Date(tlDay+"T00:00:00");
+  if(tlMode==="week"){ const s = new Date(d); s.setDate(d.getDate() - ((d.getDay()+6)%7)); const e = new Date(s); e.setDate(s.getDate()+6); return [ymd(s), ymd(e)]; }
+  if(tlMode==="month"){ const s = new Date(d.getFullYear(), d.getMonth(), 1), e = new Date(d.getFullYear(), d.getMonth()+1, 0); return [ymd(s), ymd(e)]; }
+  return [tlDay, tlDay];
+}
+function tlHead(label){
+  return `<div class="tlhead"><div class="seg2 tlmode">${[["day","Gün"],["week","Hafta"],["month","Ay"]].map(([k,l])=>`<button data-tm="${k}" class="${tlMode===k?"on":""}">${l}</button>`).join("")}</div>
+    <button class="btn" id="tlPrev">‹</button><b class="tllbl">${label}</b><button class="btn" id="tlNext">›</button><span style="flex:1"></span>
+    <button class="btn" id="tlExport" title="Seçili gün/hafta/ay için iş günlüğü ve puantaj: tarih, proje, başlangıç-bitiş, tahmini süre, dosyalar, günün notu">${svg("excel")}Rapor (Excel)</button></div>`;
+}
+function tlBindHead(){
+  const E = $("#extra");
+  E.querySelectorAll("[data-tm]").forEach(b => b.onclick = () => { tlMode = b.dataset.tm; localStorage.setItem("nd_tlmode", tlMode); tlProj = null; timelineLoad(++sid); });
+  const step = k => { const d = new Date(tlDay+"T00:00:00");
+    if(tlMode==="day") d.setDate(d.getDate()+k); else if(tlMode==="week") d.setDate(d.getDate()+7*k); else d.setMonth(d.getMonth()+k, 1);
+    if(d > new Date()) return; tlDay = ymd(d); tlProj = null; timelineLoad(++sid); };
+  $("#tlPrev").onclick = () => step(-1); $("#tlNext").onclick = () => step(1);
+  $("#tlExport").onclick = async () => { const [f, t] = tlRange(); toast("Rapor hazırlanıyor…");
+    try { const r = await api("/api/worklogexport", {from:f, to:t}, null, 120000); toast(`Rapor İndirilenler'e kaydedildi ve açılıyor: ${r.path.split("\\").pop()}`); } catch(e){ toast("Rapor hazırlanamadı: " + e.message); } };
+}
+let tlAllPj = false;
+function tlProjects(w){
+  const max = Math.max(1, ...w.projects.map(p=>p.minutes)), list = tlAllPj ? w.projects : w.projects.slice(0, 6);
+  return `<div class="pjwrap"><div class="pjs">${list.map(p => `<button class="pj${tlProj===p.root?" on":""}" data-pr="${esc(p.root)}" title="${esc(p.root)} — tıklayınca yalnızca bu projenin dosyaları listelenir">
+    <b>${svg("folder")}${esc(p.name)}</b><span>${fmtMin(p.minutes)} · ${fmtNum(p.files)} dosya · <small>${tlMode==="day"?`${hhmm(p.first)}–${hhmm(p.last)}`:`son: ${fmtWhen(p.last)}`}</small></span>
+    <i style="width:${Math.round(p.minutes/max*100)}%"></i></button>`).join("")}</div>${w.projects.length > 6 ? `<button class="pjmore" id="pjMore">${tlAllPj ? "Daha az göster" : `+ ${w.projects.length - 6} proje / klasör daha`}</button>` : ""}</div>`;
+}
+function tlBindProjects(){
+  const mo = $("#pjMore"); if(mo) mo.onclick = () => { tlAllPj = !tlAllPj; mo.closest(".pjwrap").outerHTML = tlProjects(tlData); tlBindProjects(); };
+  $("#extra").querySelectorAll("[data-pr]").forEach(b => b.onclick = () => { tlProj = tlProj===b.dataset.pr ? null : b.dataset.pr; tlShowRows(); $("#extra").querySelectorAll("[data-pr]").forEach(x=>x.classList.toggle("on", x.dataset.pr===tlProj)); });
+}
+function tlShowRows(){
+  const all = (tlData && tlData.rows) || [], low = (tlProj||"").toLowerCase();
+  rows = tlProj ? all.filter(r => (r.path.toLowerCase()+"\\").startsWith(low + "\\")) : all.slice();
+  applySort(); renderList(true); setCounts(countsFromRows(rows));
+  if(!rows.length){ showEmpty("noday"); preview(null); }
+  const w = tlData || {total:0, projects:[]}, [f, t] = tlRange();
+  setCount(rows.length ? `${fmtNum(rows.length)} işlem${tlProj?" (seçili proje)":""} · tahmini çalışma ${fmtMin(tlMode==="day" ? (w.days[0]||{}).minutes : w.total)} · süreler dosyaların açılma/değişme anlarından tahmin edilir` : "Bu aralıkta etkinlik yok");
+}
 async function timelineLoad(my){
-  setCounts(null); setCount("Etkinlik hesaplanıyor…");
-  try { tlDays = (await api("/api/activity", {}, "activity", 30000)).days || {}; } catch(e){ return; }
-  if(my!==sid) return;
-  if(!tlDay){ const today = ymd(new Date()); tlDay = tlDays[today] ? today : (Object.keys(tlDays).sort().pop() || today); }
-  drawHeat(); timelineDay(tlDay, my);
+  setCounts(null); setCount("İş günlüğü hazırlanıyor…");
+  if(!tlDay) tlDay = ymd(new Date());
+  if(tlMode==="day"){
+    try { tlDays = (await api("/api/activity", {}, "activity", 30000)).days || {}; } catch(e){ return; }
+    if(my!==sid) return;
+    drawHeat(); timelineDay(tlDay, my); return;
+  }
+  const [f, t] = tlRange();
+  let w; try { w = await api("/api/worklog", {from:f, to:t, rows:true}, "search", 60000); } catch(e){ return; }
+  if(my!==sid) return; tlData = w;
+  const d0 = new Date(f+"T00:00:00"), label = tlMode==="week"
+    ? `${d0.getDate()} ${TR_MON[d0.getMonth()]} haftası · toplam ${fmtMin(w.total)}`
+    : `${TR_MON[d0.getMonth()]} ${d0.getFullYear()} · toplam ${fmtMin(w.total)}`;
+  const max = Math.max(60, ...w.days.map(x=>x.minutes)), today = ymd(new Date());
+  const bars = `<div class="tlbars${tlMode==="month"?" thin":""}">${w.days.map(x => { const dt = new Date(x.d+"T00:00:00");
+    return `<button class="tlbar${x.d===tlDay?" sel":""}${x.d>today?" fut":""}" data-bd="${x.d}" title="${dt.getDate()} ${TR_MON[dt.getMonth()]} ${TR_DAYS[dt.getDay()]} · ${fmtMin(x.minutes)} · ${x.files} dosya${x.note?" · not: "+esc(x.note):""}">
+      <span class="v">${x.minutes ? (x.minutes/60).toFixed(1).replace(".",",") : ""}</span><i style="height:${Math.round(x.minutes/max*100)}%"></i>
+      <span class="l">${tlMode==="week" ? ["Paz","Pzt","Sal","Çar","Per","Cum","Cmt"][dt.getDay()] : dt.getDate()}${x.note?"•":""}</span></button>`; }).join("")}</div>`;
+  $("#extra").innerHTML = tlHead(label) + bars + (w.projects.length ? tlProjects(w) : "");
+  tlBindHead(); tlBindProjects();
+  $("#extra").querySelectorAll("[data-bd]").forEach(b => b.onclick = () => { tlDay = b.dataset.bd; tlMode = "day"; localStorage.setItem("nd_tlmode", "day"); tlProj = null; timelineLoad(++sid); });
+  tlShowRows();
 }
 function drawHeat(){
   const E = $("#extra"), today = new Date(); today.setHours(0,0,0,0);
@@ -962,21 +1118,28 @@ function drawHeat(){
       cells += `<div class="hc ${lv}${k===tlDay?" sel":""}${dt>today?" fut":""}" data-day="${k}" title="${dt.getDate()} ${TR_MON[dt.getMonth()]} ${TR_DAYS[dt.getDay()]} · ${n} dosya"></div>`;
     }
   }
-  const sel = new Date(tlDay+"T00:00:00"), n = tlDays[tlDay]||0;
-  E.innerHTML = `<div class="heat"><div><div class="hmonths">${months}</div><div style="display:flex;gap:6px"><div class="hdays"><span>Pzt</span><span></span><span>Çar</span><span></span><span>Cum</span><span></span><span>Paz</span></div><div class="hgrid">${cells}</div></div></div>
-    <div class="hinfo"><b>${sel.getDate()} ${TR_MON[sel.getMonth()]} ${sel.getFullYear()}, ${TR_DAYS[sel.getDay()]}</b>${fmtNum(n)} dosya değiştirildi.<br>Koyu kareler yoğun çalıştığınız günler. Bir güne tıklayın.
-    <div style="display:flex;gap:6px"><button class="btn" id="tlPrev">‹ Önceki gün</button><button class="btn" id="tlNext">Sonraki gün ›</button></div></div></div>`;
-  E.querySelectorAll(".hc").forEach(c => c.onclick = () => { tlDay = c.dataset.day; drawHeat(); timelineDay(tlDay); });
-  const shift = k => { const d = new Date(tlDay+"T00:00:00"); d.setDate(d.getDate()+k); if(d>new Date()) return; tlDay = ymd(d); drawHeat(); timelineDay(tlDay); };
-  $("#tlPrev").onclick = () => shift(-1); $("#tlNext").onclick = () => shift(1);
+  const sel = new Date(tlDay+"T00:00:00");
+  E.innerHTML = tlHead(`${sel.getDate()} ${TR_MON[sel.getMonth()]} ${sel.getFullYear()}, ${TR_DAYS[sel.getDay()]}`) +
+    `<div class="heat"><div><div class="hmonths">${months}</div><div style="display:flex;gap:6px"><div class="hdays"><span>Pzt</span><span></span><span>Çar</span><span></span><span>Cum</span><span></span><span>Paz</span></div><div class="hgrid">${cells}</div></div></div>
+    <div class="hinfo" id="tlSum"><span class="note">Gün hazırlanıyor…</span></div></div><div id="tlPj"></div>`;
+  E.querySelectorAll(".hc").forEach(c => c.onclick = () => { tlDay = c.dataset.day; tlProj = null; drawHeat(); timelineDay(tlDay); });
+  tlBindHead();
 }
 async function timelineDay(day, my){
   my = my || ++sid; selSet.clear(); cur=-1; navNote();
-  let res; try { res = await api("/api/search", {...S, preset:"day", day, q:""}, "search", 30000); } catch(e){ return; }
-  if(my!==sid) return;
-  rows = res.rows; applySort(); renderList(true); setCounts(countsFromRows(rows));
-  if(!rows.length){ showEmpty("noday"); preview(null); setCount("Bu gün değiştirilen dosya yok"); return; }
-  setCount(`${fmtNum(rows.length)} dosya · saat saat, en yeni üstte`);
+  let w; try { w = await api("/api/worklog", {from:day, to:day, rows:true}, "search", 60000); } catch(e){ return; }
+  if(my!==sid) return; tlData = w;
+  const dd = w.days[0] || {};
+  const S_ = $("#tlSum");
+  if(S_){ S_.innerHTML = `<div class="tlstat"><b>${fmtMin(dd.minutes)}</b><span>tahmini çalışma${dd.first?` · ${hhmm(dd.first)}–${hhmm(dd.last)}`:""}</span></div>
+      <div class="tlstat"><b>${fmtNum(dd.files||0)}</b><span>dosya · ${fmtNum(w.projects.length)} proje / klasör</span></div>
+      <textarea id="tlNote" class="notearea" style="margin-top:6px;min-height:52px" placeholder="Günün notu: ör. Müşteri toplantısı, ödeme planı revizyonu">${esc(dd.note||"")}</textarea>`;
+    const ta = $("#tlNote"); let saved = dd.note || "";
+    const save = async () => { if(ta.value.trim()===saved.trim()) return; const r = await api("/api/daynote", {day, note:ta.value}); saved = r.note; toast(r.note ? "Günün notu kaydedildi" : "Günün notu silindi"); };
+    ta.onkeydown = e => { e.stopPropagation(); if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); ta.blur(); } };
+    ta.onblur = save; }
+  const P = $("#tlPj"); if(P){ P.innerHTML = w.projects.length ? tlProjects(w) : ""; tlBindProjects(); }
+  tlShowRows();
 }
 
 /* ---------------- yildiz ve etiketler */
@@ -1103,7 +1266,9 @@ function rowHTML(r, i){
   if(r.lost) loc = `<span class="pill">Kayıp · ${fmtTime(r.gone_t)}</span>son görüldüğü yer: ${esc(r.folder)}`;
   if(r.target) loc = `<span class="pill">Bozuk</span>gösterdiği yer: ${esc(r.target)}`;
   if(r.note) loc = `<span class="pill">${esc(r.note)}</span>${esc(r.folder)}`;
-  if(r.due) loc = `<span class="remi${r.due*1000<=Date.now()?" late":""}">⏰ ${fmtDue(r.due)}${r.rtext?": "+esc(r.rtext):""}</span> · ${loc}`;
+  const rev = r.wev || r.ev;
+  if(rev && !r.note && !r.lost && !r.target && r.grp === undefined && !r.was) loc = `${evLabel(rev)} · ${loc}`;
+  if(r.due) loc = `<span class="remi${r.due*1000<=Date.now()?" late":""}">⏰ ${r.rep?"↻ ":""}${fmtDue(r.due)}${r.rtext?": "+esc(r.rtext):""}</span> · ${loc}`;
   if(r.unote) loc = `<span class="unotei">${r.by_note?"Notunda geçiyor":"Not"}: ${hl(r.unote, nameWords)}</span> · ${loc}`;
   return head + `<div class="row${r.del?" del":""}${selSet.has(i)?" sel":""}" data-i="${i}">${badge(r)}
     <div style="min-width:0"><div class="nm">${r.star?`<span class="st">★</span>`:""}${hl(r.name, nameWords)}${(r.tags||[]).slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div><div class="sub" title="${esc(r.del?r.orig:r.path)}">${loc}</div></div>
@@ -1195,6 +1360,10 @@ function showEmpty(kind){
     noclean:["broom","Temizlenecek bir şey yok","Boş klasör ya da artık var olmayan bir dosyayı gösteren kısayol bulunamadı.",""],
     compare:["compare","Yedeğim tam mı?","Yukarıdan iki klasör seçin — örneğin Belgeler ve USB bellekteki yedeğiniz. Hangi dosyalar yedekte yok, hangileri sonradan değişmiş, hangileri sadece yedekte var; tek tek gösterilir. Hiçbir dosya değiştirilmez.",""],
     cmpok:["compare","Her şey yedekte","Asıl klasördeki dosyaların hepsi diğer klasörde de aynı haliyle var.",""],
+    dtbusy:["doctype","Belgeler inceleniyor…","Her belgenin içeriğine bakılıp türü (fatura, irsaliye, teklif, sözleşme, bordro, dekont, ekstre…) belirleniyor. İlk seferde birkaç dakika sürebilir; sonra yeni belgeler kendiliğinden eklenir. Belgeler internete gönderilmez.",""],
+    nodt:["doctype","Bu türde belge bulunamadı","Belge türü, belgenin içindeki ifadelere (ör. “fatura no”, “ETTN”, “sevk irsaliyesi”, “işbu sözleşme”) ve dosya adına bakılarak belirlenir; emin olunamayan belgeler sınıflandırılmaz.",""],
+    kvbusy:["shield","Belgeler kişisel veri için taranıyor…","TC kimlik, IBAN, kredi kartı, telefon ve e-posta aranıyor. TC kimlik, IBAN ve kart numaralarının kontrol haneleri doğrulanır; rastgele sayılar sayılmaz. Hiçbir şey internete gönderilmez.",""],
+    nokvkk:["shield","Kişisel veri içeren dosya bulunamadı","Okunan belgelerin hiçbirinde doğrulanmış TC kimlik, IBAN ya da kart numarası yok.",""],
     norem:["bell","Hatırlatma yok","Bir dosyayı seçin, sağdaki “+ Hatırlat”a basın: “Yarın”, “Gelecek hafta” ya da bir tarih seçin. Zamanı gelince Neredeydi size hatırlatır (uygulama açıkken) ve dosya burada en üstte durur.",""],
     nonotes:["note","Henüz hiçbir dosyaya not yazmadınız","Bir dosyayı seçin, sağdaki “+ Not ekle”ye basın: “Ödendi”, “Ahmet Bey'e gönderildi”, “Asıl sözleşme bu” gibi. Notlar burada toplanır ve aramada da bulunur — notunda geçen kelimeyi yazmanız yeter.",""],
     nofreq:["fire","Henüz Neredeydi'den bir şey açmadınız","Buradan açtığınız dosyalar sayılır; en çok açtıklarınız burada ve aramalarda en üstte görünür.",""],
@@ -1252,6 +1421,10 @@ function extraInfo(r, d){
   if(d.lnk) h += `<span>Gösterdiği yer</span><span>${d.lnk.ok?"":`<span class="pill">Artık yok</span>`}${esc(d.lnk.target)}</span>`;
   if(r.was) h += `<span>Eski yeri</span><span>${esc(r.was)}${r.renamed?` (adı: ${esc(r.was_name)})`:""}</span>`;
   if(r.other) h += `<span>Yedekteki kopya</span><span>${esc(r.other)}</span>`;
+  if(r.ev) h += `<span>Son işlem</span><span>${evLabel(r.ev)}</span>`;
+  if(d.dtype) h += `<span>Belge türü</span><span><span class="tag">${esc(d.dtype)}</span></span>`;
+  if(d.kvkk && Object.keys(d.kvkk).length){ const TRK = {tc:"TC kimlik", iban:"IBAN", card:"kart numarası", phone:"telefon"};
+    h += `<span>Kişisel veri</span><span style="color:var(--danger)">${Object.entries(d.kvkk).map(([k,[n,ex]])=>`${fmtNum(n)} ${TRK[k]}${ex?` <small style="color:var(--muted)">(ör. ${esc(ex)})</small>`:""}`).join(" · ")}</span>`; }
   if(d.office){ const o = d.office, dt = ts => new Date(ts*1000).toLocaleDateString("tr-TR", {day:"numeric", month:"long", year:"numeric"});
     if(o.creator) h += `<span>Oluşturan</span><span>${esc(o.creator)}${o.created?` · ${dt(o.created)}`:""}</span>`;
     if(o.lastModifiedBy && o.lastModifiedBy!==o.creator) h += `<span>Son kaydeden</span><span>${esc(o.lastModifiedBy)}${o.modified?` · ${dt(o.modified)}`:""}</span>`;
@@ -1292,6 +1465,7 @@ async function preview(r){
   const addTab = (k, label, fn) => { const ex=tabs.find(x=>x.k===k); if(ex){ ex.label=label; ex.fn=fn; } else tabs.push({k,label,fn}); };
 
   // dosyanin kendisi ve ilgili dosyalar ayni anda istenir
+  const histP = api("/api/history", {path: r.del && r.orig ? r.orig : r.path}, "hist", 15000).catch(()=>null);
   const relP = (r.dir || r.del) ? Promise.resolve(null)
     : api("/api/related", {path:r.path, name:r.name, mtime:r.mtime}, "related", 30000).catch(()=>null);
   let d; try { d = await api("/api/preview", {path:r.path, ext:r.ext, dir:r.dir, del:r.del, mtime:r.mtime, size:r.size, needles}, "preview", 30000); }
@@ -1313,7 +1487,13 @@ async function preview(r){
     const ac = $("#pv .pvh .acts");
     if(ac){ ac.insertAdjacentHTML("beforeend", `<button class="btn" id="copyTxt" title="${d.kind==="image"?"Resimdeki yazıyı (Windows yazı tanıma ile) okuyup panoya kopyalar":"Belgenin tüm yazısını panoya kopyalar"}">${svg("copy")}${d.kind==="image"?"Resimdeki yazıyı kopyala":"Metni kopyala"}</button>`); $("#copyTxt").onclick = () => copyFullText(r); }
   }
-  const textView = (note) => `${note?`<div class="note">${svg("scan")}${note}</div>`:""}<div class="txt">${hl(d.text, needles)}</div>`;
+  const textView = (note) => `${note?`<div class="note">${svg("scan")}${note}</div>`:""}${(d.text||"").length > 300 ? `<div class="pvfind"><input placeholder="Bu belgede bul… (Ctrl+F)"><span class="n"></span><button data-f="-1" title="Önceki (Shift+Enter)">↑</button><button data-f="1" title="Sonraki (Enter)">↓</button></div>` : ""}<div class="txt">${hl(d.text, needles)}</div>`;
+  const bindFind = () => { const box = B.querySelector(".pvfind"); if(!box) return; const inp = box.querySelector("input"), T = B.querySelector(".txt"), N = box.querySelector(".n"); let k = 0, marks = [];
+    const go = dlt => { if(!marks.length) return; marks.forEach(m=>m.classList.remove("cur")); k = (k + dlt + marks.length) % marks.length; marks[k].classList.add("cur"); marks[k].scrollIntoView({block:"center"}); N.textContent = `${k+1} / ${marks.length}`; };
+    const run = () => { const q = norm(inp.value.trim()); T.innerHTML = hl(d.text, q ? [q] : needles); marks = q ? [...T.querySelectorAll("mark")] : []; k = -1; N.textContent = q ? (marks.length ? "" : "yok") : ""; if(marks.length) go(1); };
+    let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(run, 150); };
+    inp.onkeydown = e => { e.stopPropagation(); if(e.key==="Enter"){ e.preventDefault(); go(e.shiftKey ? -1 : 1); } if(e.key==="Escape"){ inp.value=""; run(); } };
+    box.querySelectorAll("[data-f]").forEach(b => b.onclick = () => go(+b.dataset.f)); };
   const tableView = t => {
     const rows = t.rows || [];
     const tabs = t.sheets&&t.sheets.length>1?`<div class="sheets">${t.sheets.map((n,i)=>`<button data-sh="${i}" class="${(t.sheet||0)===i?"on":""}">${esc(n)}</button>`).join("")}</div>`:"";
@@ -1327,14 +1507,14 @@ async function preview(r){
   };
   let first = "main";
   if(d.kind==="dir") addTab("main","İçindekiler",()=>{ B.innerHTML = `<div class="note">${svg("folder")}İçinde ${fmtNum(d.count)} öğe var${d.total!=null?` · alt klasörlerle birlikte <b>${fmtSize(d.total)}</b>, ${fmtNum(d.files)} dosya`:""}</div>` + d.items.map(x=>`<div class="ditem">${svg(x.dir?"folder":"file")}${esc(x.name)}</div>`).join(""); });
-  else if(d.kind==="image") addTab("main","Resim",()=>{ B.innerHTML = `<img class="full" src="${d.url}" onerror="this.outerHTML='<div class=note>Bu resim önizlenemiyor; “Aç” ile görebilirsiniz.</div>'">` + (d.text ? textView("Resimdeki yazı (Windows yazı tanıma ile okundu)") : "");
+  else if(d.kind==="image") addTab("main","Resim",()=>{ B.innerHTML = `<img class="full" src="${d.url}" onerror="this.outerHTML='<div class=note>Bu resim önizlenemiyor; “Aç” ile görebilirsiniz.</div>'">` + (d.text ? textView("Resimdeki yazı (Windows yazı tanıma ile okundu)") : ""); bindFind();
     const im = B.querySelector("img.full"); if(im) im.onload = () => { const kv = $("#pv .kv"); if(kv && !kv.querySelector("[data-dim]")) kv.insertAdjacentHTML("beforeend", `<span data-dim>Boyutlar</span><span>${im.naturalWidth} × ${im.naturalHeight} piksel</span>`); }; });
   else if(d.kind==="video") addTab("main","Video",()=>{ B.innerHTML = `<video src="${d.url}" controls preload="metadata"></video>`; });
   else if(d.kind==="audio") addTab("main","Ses",()=>{ B.innerHTML = `<audio src="${d.url}" controls preload="metadata"></audio>`; });
   else if(d.kind==="zip") addTab("main","Arşiv içeriği",()=>{ B.innerHTML = `<div class="note">${svg("archive")}Arşivde ${fmtNum(d.count)} öğe · açılınca ${fmtSize(d.total)}</div>` + d.items.map(x=>`<div class="zitem">${svg(x.dir?"folder":"file")}${esc(x.name)}<small>${x.dir?"":fmtSize(x.size)}</small></div>`).join("") + (d.count>d.items.length?`<div class="note" style="margin-top:8px">…ve ${fmtNum(d.count-d.items.length)} öğe daha</div>`:""); });
   else if(d.kind==="text"){
     const note = d.ocr ? "Taranmış belge — yazı, Windows yazı tanıma ile okundu" : "";
-    const tv = () => { B.innerHTML = d.text ? textView(note) : `<div class="note">Bu dosyada okunabilir metin bulunamadı.</div>`; const mk=B.querySelector("mark"); if(mk) mk.scrollIntoView({block:"center"}); };
+    const tv = () => { B.innerHTML = d.text ? textView(note) : `<div class="note">Bu dosyada okunabilir metin bulunamadı.</div>`; bindFind(); const mk=B.querySelector(".txt mark"); if(mk) mk.scrollIntoView({block:"center"}); };
     const matchMode = S.mode==="content" && needles.length;
     if(d.url){ addTab("pdf","Sayfa görünümü",()=>{ B.style.padding="8px"; B.innerHTML = `<iframe src="${d.url}#toolbar=0&navpanes=0"></iframe>`; }); addTab("txt", matchMode?"Eşleşen yer":"Metin", tv); first = matchMode?"txt":"pdf"; }
     else if(d.table){ const drawTbl = () => { B.innerHTML = tableView(d.table); const mk=B.querySelector("mark"); if(mk) mk.scrollIntoView({block:"center",inline:"center"});
@@ -1350,6 +1530,14 @@ async function preview(r){
   else addTab("main","Önizleme",()=>{ B.innerHTML = `<div class="note">Bu dosya türü için önizleme yok. “Aç” ile açabilirsiniz.</div>`; });
   drawTabs(first); show(first);
 
+  // --- bu dosyanin gecmisi (adi degisti, tasindi, acildi...)
+  const hist = await histP;
+  if(my!==pvSeq) return;
+  if(hist && hist.events && hist.events.length){
+    const evs = hist.events;
+    addTab("hist", `Geçmiş (${fmtNum(evs.length)})`, () => { B.innerHTML = `<div class="note">${svg("clock")}<span>Bu ${r.dir?"klasörde":"dosyada"} yapılan işlemler — en yeni üstte. Neredeydi açıkken izlenir; uygulama kapalıyken yapılanlar burada görünmez.</span></div><div class="hist">${evs.map(ev => `<div><small>${esc(fmtWhen(ev.t))}</small><span>${evLabel({...ev, t:0}).replace(/\s+<\/span>$/, "</span>")}${ev.src?` <small>· Neredeydi'den</small>`:""}</span></div>`).join("")}</div>`; });
+    drawTabs((T.querySelector("button.on")||{}).dataset?.t || first);
+  }
   // --- ilgili dosyalar: diger surumler ve ayni saatlerde degisenler
   const rel = await relP;
   if(!rel || my!==pvSeq) return;
@@ -1497,7 +1685,7 @@ async function mergeSel(items){
 function renderNote(r){
   const box = $("#pvNote"); if(!box) return;
   box.innerHTML = r.unote
-    ? `<div class="unote">${svg("note")}<span>${esc(r.unote)}</span><button id="noteEdit">Düzenle</button></div>`
+    ? `<div class="unote">${svg("note")}<span>${esc(r.unote)}</span><button id="noteEdit">Düzenle</button></div>${r.due?"":`<div class="tagrow" style="margin-top:6px"><button class="tagadd" id="remAdd">+ Hatırlat</button></div>`}`
     : `<div class="tagrow" style="margin-top:6px"><button class="tagadd" id="noteAdd">+ Not ekle</button>${r.due?"":`<button class="tagadd" id="remAdd">+ Hatırlat</button>`}</div>`;
   const ra = $("#remAdd"); if(ra) ra.onclick = () => remindModal(r);
   const b = $("#noteEdit") || $("#noteAdd"); b.onclick = () => editNote(r);
@@ -1616,6 +1804,149 @@ async function copyFullText(r){
   await navigator.clipboard.writeText(t);
   toast(`${fmtNum(t.length)} karakter panoya kopyalandı — istediğiniz yere Ctrl+V ile yapıştırın`);
 }
+const REP_TR = {day:"her gün", week:"her hafta", month:"her ay", year:"her yıl"};
+function applyTheme(t){ localStorage.setItem("nd_theme", t);
+  const dark = t==="dark" || (t==="auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light"; }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(localStorage.getItem("nd_theme") || "auto"));
+const ZOOM = {small:0.9, normal:1, large:1.12, xlarge:1.25};
+let UIP = {};
+function applyLook(st){
+  if(st.font){ localStorage.setItem("nd_font", st.font); document.documentElement.style.setProperty("--z", ZOOM[st.font]||1); document.body.style.zoom = ZOOM[st.font]||1; }
+  if(st.density){ localStorage.setItem("nd_density", st.density); document.body.classList.toggle("compact", st.density==="compact"); }
+}
+function fmtAgo(ts){ if(!ts) return "hiç"; const m = Math.round((Date.now()/1000 - ts)/60); return m < 1 ? "az önce" : m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m/60)} saat önce` : `${Math.round(m/1440)} gün önce`; }
+let setTab = "genel";
+async function openSettings(tab){
+  let st; try { st = await api("/api/settings", {}, null, 30000); } catch(e){ toast("Ayarlar açılamadı"); return; }
+  if(tab) setTab = tab;
+  const save = async (patch, note) => { const r = await api("/api/settings", patch, null, 60000); if(r.error){ toast(r.error); return; } st = r; UIP = r; if(note || r.msg) toast(note || r.msg); draw(); };
+  const chk = (id, on, title, sub) => `<label><input type="checkbox" id="${id}" ${on?"checked":""}><div>${title}${sub?`<small>${sub}</small>`:""}</div></label>`;
+  const seg = (key, opts) => `<div class="seg2" data-seg="${key}">${opts.map(([k,l])=>`<button data-v="${k}" class="${String(st[key])===String(k)?"on":""}">${l}</button>`).join("")}</div>`;
+  const TABS = [["genel","Genel","gear"],["arama","Arama","search"],["tarama","Tarama ve okuma","scan"],["gorunum","Görünüm","eye"],["veri","Veri ve gizlilik","archive"],["hakkinda","Hakkında","note"]];
+  const pages = {
+    genel: () => `<div><h4>Kısayollar</h4>
+        ${chk("stDesk", st.desktop, "Masaüstü kısayolu", "Masaüstünde “Neredeydi” simgesi olur; <b>Ctrl+Alt+N</b> ile her yerden açılır.")}
+        ${chk("stBoot", st.startup, "Windows açılınca başlat", "Bilgisayar açıldığında Neredeydi saatin yanında simge olarak başlar (pencere açılmaz); yeni dosyalar, dosya geçmişi ve hatırlatmalar hemen izlenir.")}</div>
+      <div><h4>Arka planda çalışma</h4>${chk("stTray", st.tray_on, "Pencere kapanınca simge olarak çalışmaya devam et", "Saatin yanındaki Neredeydi simgesi: tıklayınca pencere açılır, sağ tıklayıp “Çıkış” deyince tamamen kapanır. Canlı takip, dosya geçmişi ve Windows hatırlatma bildirimleri kesintisiz sürer.")}</div>
+      <div><h4>Silme</h4>${chk("stConfirm", st.confirm_trash, "Çöpe atmadan önce sor", "Kapatırsanız dosyalar onay sorulmadan Geri Dönüşüm Kutusu'na gider (yine “Geri al” ile geri alınabilir).")}</div>
+      <div><h4>Güncellemeler</h4>
+        ${chk("stUpd", st.update_check, "Yeni sürüm çıkınca haber ver", "Günde en fazla bir kez GitHub'daki sürüm numarasına bakılır; dosyalarınızla ilgili hiçbir bilgi gönderilmez.")}
+        <div style="font-size:13px;margin-top:4px">Bu sürüm: <b>${esc(st.version)}</b> · <button class="lnkb" id="stUpdNow">Şimdi kontrol et</button></div></div>
+      <div><button class="lnkb" id="stKeys">${svg("keyb")} Klavye kısayolları (F1)</button></div>`,
+    arama: () => `<div><h4>Açılışta arama yeri</h4>${seg("search_mode", [["name","Dosya adında"],["content","Belgelerin içinde"]])}</div>
+      <div><h4>Varsayılan seçenekler</h4>
+        ${chk("stHideSys", st.hide_sys, "Sistem ve program dosyalarını gizle", "Windows, Program Files, AppData gibi klasörler sonuçlarda görünmez.")}
+        ${chk("stShowDel", st.show_del, "Silinmiş dosyaları da göster", "Geri Dönüşüm Kutusu'ndakiler sonuçlarda kırmızı görünür.")}
+        ${chk("stSmart", st.smart, "Konuşur gibi aramayı anla", "“geçen ay indirdiğim pdf” gibi yazılanları tarih/tür/konum filtresine çevirir.")}</div>
+      <div><h4>En fazla sonuç</h4>${seg("max_results", [[1000,"1.000"],[3000,"3.000"],[10000,"10.000"]])}
+        <small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">Çok büyük sayılar aramayı yavaşlatabilir.</small></div>`,
+    tarama: () => `<div><h4>Taranacak diskler</h4>${st.drives.map(d => `<label><input type="checkbox" data-drv="${esc(d.d)}" ${d.on?"checked":""}><div>Disk ${esc(d.d.slice(0,2))}${d.sys?" <small style='display:inline'>(Windows diski)</small>":""}</div></label>`).join("")}
+        <small style="display:block;color:var(--muted);font-size:12px">USB bellekler takılıyken görünür.</small></div>
+      <div><h4>Ne zaman taransın</h4>${seg("scan_mode", [["start","Her açılışta"],["daily","Günde bir kez"],["manual","Yalnızca ben isteyince"]])}
+        <small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">Canlı takip açıksa yeni dosyalar zaten anında eklenir; “Günde bir kez” açılışı hızlandırır. Son tarama: ${fmtAgo(st.last_scan)} · <button class="lnkb" id="stScanNow">Şimdi tara</button></small></div>
+      <div><h4>Okuma</h4>
+        ${chk("stLive", st.live_on, "Canlı takip", "Masaüstü, Belgeler, İndirilenler… değiştikçe liste anında güncellenir.")}
+        ${chk("stContent", st.content_on, "Belgelerin içini oku", "Word, Excel, PDF… içinde arama için. Kapatırsanız yalnızca adında arama çalışır.")}
+        ${chk("stOcr", st.ocr_on, "Resimlerdeki ve taranmış belgelerdeki yazıyı oku", "Windows'un yazı tanıması kullanılır; kapatmak okumayı hızlandırır.")}</div>
+      <div><h4>Ağ ve sunucu klasörleri</h4>
+        <small style="display:block;color:var(--muted);font-size:12px;margin-bottom:6px">Şirket sunucusundaki ortak klasörler (ör. \\\\sunucu\\muhasebe) de taranır ve aranır. Ağa ulaşılamadığında (VPN kapalı, ofis dışı) dosyaları son bilinen haliyle listede kalır.</small>
+        <div class="exl">${(st.net_roots||[]).length ? st.net_roots.map(x=>`<div><span>${esc(x)}${(st.net_offline||[]).some(o=>o.toLowerCase()===x.toLowerCase())?` <small style="color:var(--danger)">· son taramada ulaşılamadı</small>`:""}</span><button data-nrm="${esc(x)}">Kaldır</button></div>`).join("") : `<small style="color:var(--muted)">Eklenmiş ağ klasörü yok.</small>`}</div>
+        <div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="stNetIn" placeholder="\\\\sunucu\\paylaşım\\klasör" style="flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;background:var(--panel);color:var(--text);user-select:text">
+        <button class="btn" id="stNetAdd">Ekle</button><button class="btn" id="stNetPick">${svg("folder")}Seç…</button></div></div>
+      <div><h4>Taranmayacak klasörler</h4>
+        <small style="display:block;color:var(--muted);font-size:12px;margin-bottom:6px">Bu klasörlerdeki hiçbir şey listelenmez, aranmaz, içi okunmaz.</small>
+        <div class="exl">${st.exclude.length ? st.exclude.map(x=>`<div><span>${esc(x)}</span><button data-rm="${esc(x)}">Kaldır</button></div>`).join("") : `<small style="color:var(--muted)">Yok — her yer taranıyor.</small>`}</div>
+        <button class="btn" id="stExAdd" style="margin-top:6px">${svg("folder")}Klasör ekle…</button></div>`,
+    gorunum: () => `<div><h4>Tema</h4>${seg("theme", [["auto","Otomatik"],["light","Açık"],["dark","Koyu"]])}
+        <small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">Otomatik: Windows'un açık/koyu ayarına uyar.</small></div>
+      <div><h4>Yazı boyutu</h4>${seg("font", [["small","Küçük"],["normal","Normal"],["large","Büyük"],["xlarge","Çok büyük"]])}</div>
+      <div><h4>Liste görünümü</h4>${seg("density", [["normal","Rahat"],["compact","Sıkışık (daha çok satır)"]])}</div>`,
+    veri: () => `<div><h4>Yedek</h4>
+        <small style="display:block;color:var(--muted);font-size:12px;margin-bottom:8px">Yıldızlar, etiketler, notlar, hatırlatmalar, sabitlenen klasörler, kayıtlı aramalar ve ayarlar tek dosyaya kaydedilir. Yeni bilgisayara geçerken ya da yeniden kurarken geri yükleyin.</small>
+        <button class="btn" id="stExport">${svg("backup")}Yedek al</button> <button class="btn" id="stImport">${svg("undo")}Yedekten geri yükle…</button></div>
+      <div><h4>Disk kullanımı</h4><div class="kv" style="font-size:13px">
+        <span>Dosya listesi</span><span>${fmtSize(st.storage.index)} · ${fmtNum(st.total)} öğe</span>
+        <span>Belge içerikleri</span><span>${fmtSize(st.storage.content)} · <button class="lnkb" id="stReread">Baştan oku</button></span>
+        <span>Önizleme önbelleği</span><span>${fmtSize(st.storage.thumbs)} · <button class="lnkb" id="stThumbs">Temizle</button></span></div></div>
+      <div><h4>Gizlilik</h4>
+        <button class="lnkb" id="stClrRecent">Son aramaları temizle</button> · <button class="lnkb" id="stClrRuns">“Sık açtıklarım” sayılarını sıfırla</button>
+        <small style="display:block;color:var(--muted);font-size:12px;margin-top:6px">Tüm veriler yalnızca bu bilgisayarda: ${esc(st.data_dir)} · <button class="lnkb" id="stOpenData">Klasörü aç</button></small></div>`,
+    hakkinda: () => `<div style="display:flex;gap:14px;align-items:center"><img src="/favicon.ico" style="width:48px;height:48px"><div><b style="font-size:18px">Neredeydi</b><br><span style="color:var(--muted)">Sürüm ${esc(st.version)} · Windows için Türkçe dosya bulma ve düzenleme</span></div></div>
+      <div style="font-size:13.5px;line-height:1.6">Her şey yalnızca bu bilgisayarda çalışır; hiçbir dosya ya da bilgi internete gönderilmez (güncelleme kontrolünü açarsanız yalnızca sürüm numarasına bakılır).</div>
+      <div style="font-size:13.5px"><button class="lnkb" id="stRepo">GitHub sayfası</button> · <button class="lnkb" id="stIssues">Hata bildir / öneri yaz</button> · MIT lisansı</div>`,
+  };
+  const draw = () => {
+    $("#mB").innerHTML = `<div class="settabs"><div class="setnav">${TABS.map(([k,l,i])=>`<button data-tab="${k}" class="${setTab===k?"on":""}">${svg(i)}${l}</button>`).join("")}</div><div class="setg">${pages[setTab]()}</div></div>`;
+    const B = $("#mB"), on = (id, fn) => { const x = B.querySelector("#"+id); if(x) x.onclick = fn; }, ch = (id, fn) => { const x = B.querySelector("#"+id); if(x) x.onchange = fn; };
+    B.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { setTab = b.dataset.tab; draw(); });
+    B.querySelectorAll("[data-seg]").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = async () => {
+      const key = g.dataset.seg, v = key==="max_results" ? +b.dataset.v : b.dataset.v;
+      await save({[key]: v}); if(key==="theme") applyTheme(v); if(key==="font" || key==="density") applyLook(st);
+      if(key==="search_mode" && !S.q) setMode(v); }));
+    ch("stDesk", async e => { const r = await api("/api/shortcut", {kind:"desktop", on:e.target.checked}, null, 60000); if(r.error) toast(r.error); else toast(e.target.checked ? "Masaüstü kısayolu oluşturuldu — Ctrl+Alt+N ile açılır" : "Masaüstü kısayolu kaldırıldı"); openSettings(); });
+    ch("stBoot", async e => { const r = await api("/api/shortcut", {kind:"startup", on:e.target.checked}, null, 60000); if(r.error) toast(r.error); else toast(e.target.checked ? "Windows açılınca Neredeydi de açılacak" : "Windows açılışında başlatma kapatıldı"); openSettings(); });
+    ch("stConfirm", e => save({confirm_trash:e.target.checked}));
+    ch("stTray", e => save({tray_on:e.target.checked}, e.target.checked ? "Pencere kapanınca Neredeydi simge olarak çalışmaya devam edecek" : "Pencere kapanınca Neredeydi tamamen kapanacak"));
+    const netAdd = async v => { v = (v||"").trim(); if(!v){ toast("Ağ klasörünün adresini yazın"); return; } toast("Klasöre ulaşılıyor…"); await save({net_add:v}); };
+    on("stNetAdd", () => netAdd($("#stNetIn").value));
+    const ni = B.querySelector("#stNetIn"); if(ni) ni.onkeydown = e => { e.stopPropagation(); if(e.key==="Enter") netAdd(ni.value); };
+    on("stNetPick", async () => { toast("Klasör seçme penceresi açılıyor… (soldaki “Ağ” bölümünden sunucuyu seçebilirsiniz)"); let f; try { f = await api("/api/pickfolder", {title:"Ağ / sunucu klasörünü seçin"}, "pick", 600000); } catch(e){ return; } if(f.path) netAdd(f.path); });
+    B.querySelectorAll("[data-nrm]").forEach(b => b.onclick = () => save({net_remove:b.dataset.nrm}));
+    ch("stUpd", async e => { await save({update_check:e.target.checked}); if(e.target.checked) checkUpdate(false); });
+    on("stUpdNow", () => checkUpdate(true)); on("stKeys", showKeys);
+    ch("stHideSys", e => { save({hide_sys:e.target.checked}); S.hide_sys = e.target.checked; $("#o_sys").checked = S.hide_sys; syncUI(); if(S.q||S.preset) search(); });
+    ch("stShowDel", e => { save({show_del:e.target.checked}); S.show_del = e.target.checked; $("#o_del").checked = S.show_del; syncUI(); if(S.q||S.preset) search(); });
+    ch("stSmart", e => { save({smart:e.target.checked}); S.smart = e.target.checked; });
+    B.querySelectorAll("[data-drv]").forEach(x => x.onchange = () => save({drive:x.dataset.drv, on:x.checked}));
+    on("stScanNow", () => { $("#rescan").click(); toast("Tarama başladı"); });
+    ch("stLive", e => save({live_on:e.target.checked}, e.target.checked ? "Canlı takip açıldı" : "Canlı takip kapatıldı — yeni dosyalar bir sonraki taramada eklenir"));
+    ch("stContent", e => save({content_on:e.target.checked}, e.target.checked ? "Belgelerin içi okunuyor" : "Belge okuma kapatıldı; daha önce okunanlarda arama çalışmaya devam eder"));
+    ch("stOcr", e => save({ocr_on:e.target.checked}, e.target.checked ? "Resimlerdeki yazı bir sonraki okumada okunacak" : "Resimlerdeki yazı artık okunmayacak"));
+    B.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => save({exclude_remove:b.dataset.rm}));
+    on("stExAdd", async () => { toast("Klasör seçme penceresi açılıyor…"); let f; try { f = await api("/api/pickfolder", {title:"Taranmayacak klasörü seçin"}, "pick", 600000); } catch(e){ return; } if(f.path) save({exclude_add:f.path}); });
+    on("stExport", async () => { const ui = {}; ["nd_pins","nd_saved","nd_cmpA","nd_cmpB"].forEach(k => { const v = localStorage.getItem(k); if(v!==null) ui[k] = v; });
+      const r = await api("/api/exportdata", {ui}, null, 60000); toast(`Yedek alındı: ${r.path.split("\\").pop()} (İndirilenler)`); api("/api/reveal", {items:[{path:r.path}]}); });
+    on("stImport", async () => { toast("Yedek dosyasını seçin…"); let r; try { r = await api("/api/importdata", {}, "pick", 600000); } catch(e){ return; } if(r.cancel) return; if(r.error){ toast(r.error); return; }
+      Object.entries(r.ui||{}).forEach(([k,v]) => localStorage.setItem(k, v)); renderPins(); loadTags();
+      const c = r.counts; toast(`Geri yüklendi: ${c.notes} not, ${c.reminders} hatırlatma, ${c.marks} yıldız/etiket`); openSettings(); if(S.q||S.preset) search(); });
+    on("stReread", () => modal("Belgeler baştan okunsun mu?", `<div class="note">${svg("scan")}<span>Belge içerik önbelleği silinip bütün belgeler yeniden okunur. Bilgisayarınızda birkaç dakika sürebilir; bu sırada içinde arama eksik sonuç verebilir.</span></div>`, [["Vazgeç",""],["Baştan oku","pri"]], async i => { if(i===1){ await api("/api/reread"); toast("Belgeler baştan okunuyor"); } }));
+    on("stThumbs", async () => { const r = await api("/api/clearthumbs"); toast(`${fmtNum(r.count)} önizleme dosyası silindi`); openSettings(); });
+    on("stClrRecent", () => { localStorage.removeItem(RKEY); toast("Son aramalar temizlendi"); });
+    on("stClrRuns", async () => { await api("/api/clearhist", {what:"runs"}); toast("Açma sayıları sıfırlandı"); });
+    on("stOpenData", () => api("/api/open", {paths:[st.data_dir]}));
+    on("stRepo", () => api("/api/openurl", {url:st.repo}));
+    on("stIssues", () => api("/api/openurl", {url:st.repo + "/issues"}));
+  };
+  modal("Ayarlar", "", [["Kapat","pri"]]); $("#modal .dlg").classList.add("wide"); $("#modal .dlg").style.width = "min(820px,95vw)"; draw();
+}
+async function checkUpdate(force){
+  let u; try { u = await api("/api/update", {force}, "upd", 20000); } catch(e){ if(force) toast("Kontrol edilemedi"); return; }
+  if(u.error){ if(force) toast(u.error); return; }
+  if(u.newer) toast(`Neredeydi ${u.latest} çıktı — yenilikleri görmek ve indirmek için tıklayın`, () => api("/api/openurl", {url:u.url}), "İndir");
+  else if(force) toast(`En güncel sürümü kullanıyorsunuz (${u.latest || "?"})`);
+}
+function showKeys(){
+  const K = [["Ctrl+F · F3","Arama kutusuna git (önizlemedeyken: belgede bul)"],["↑ ↓ · PgUp PgDn","Sonuçlarda gezin"],["Enter","Seçili dosyayı aç"],["Ctrl+A","Hepsini seç"],["Ctrl+tık · Shift+tık","Birden çok dosya seç"],
+    ["Ctrl+C","Seçilenlerin yolunu kopyala"],["Delete","Seçilenleri çöpe at (geri alınabilir)"],["Sağ tık","Tüm işlemler menüsü"],["Alt+←","Bir önceki ekrana dön"],["Esc","Aramayı temizle / pencereyi kapat"],["F5","Bilgisayarı yeniden tara"],["F1 · ?","Bu yardım"],["Ctrl+Alt+N","Neredeydi'yi her yerden aç (masaüstü kısayolu varsa)"]];
+  modal("Klavye kısayolları", `<div class="keys">${K.map(([k,d])=>`<span>${k.split(" · ").map(x=>`<kbd>${esc(x)}</kbd>`).join(" ")}</span><span>${esc(d)}</span>`).join("")}</div>`, [["Tamam","pri"]]);
+}
+$("#setBtn").onclick = () => openSettings();
+const EV_TR = {created:"Oluşturuldu", modified:"Değiştirildi", contents:"İçeriği değişti", renamed:"Adı değişti", moved:"Taşındı",
+  copied:"Kopyalandı", deleted:"Silindi", restored:"Geri yüklendi", opened:"Açıldı"};
+function fmtWhen(ts){ if(!ts) return ""; const d = new Date(ts*1000), hm = d.toLocaleTimeString("tr-TR", {hour:"2-digit", minute:"2-digit"});
+  const now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if(d >= day) return "bugün " + hm; if(d >= new Date(day - 864e5)) return "dün " + hm;
+  return d.toLocaleDateString("tr-TR", {day:"numeric", month:"short"}) + " " + hm; }
+function evDetail(ev){ const short = p => (p||"").split("\\").filter(Boolean).slice(-2).join("\\");
+  if(ev.kind==="renamed" && ev.info) return `eski adı: ${ev.info}`;
+  if(ev.kind==="moved" && ev.info) return `eski yeri: ${short(ev.info)}`;
+  if(ev.kind==="copied" && ev.info) return `kaynak: ${short(ev.info)}`;
+  if(ev.kind==="created" && ev.info) return `${ev.info} ile`;
+  if(ev.kind==="deleted" && ev.info) return ev.info;
+  return ""; }
+function evLabel(ev){ const det = evDetail(ev);
+  return `<span class="evt k-${ev.kind}" title="${esc(EV_TR[ev.kind]||ev.kind)}${det?" — "+esc(det):""}${ev.src?" (Neredeydi'den)":""}">${EV_TR[ev.kind]||ev.kind} ${fmtWhen(ev.t)}${det?` · ${esc(det)}`:""}</span>`; }
 const TR_GUN = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
 function fmtDue(ts){
   const d = new Date(ts*1000), now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -1628,11 +1959,13 @@ function renderRem(r){
   const box = $("#pvRem"); if(!box) return;
   if(!r.due){ box.innerHTML = ""; return; }
   const late = r.due*1000 <= Date.now();
-  box.innerHTML = `<div class="remb${late?" late":""}">${svg("bell")}<span>${late?"<b>Zamanı geldi:</b> ":"Hatırlatılacak: "}${fmtDue(r.due)}${r.rtext?` — ${esc(r.rtext)}`:""}</span><button id="remEdit">Değiştir</button><button id="remDone">Tamamlandı</button></div>`;
+  box.innerHTML = `<div class="remb${late?" late":""}">${svg("bell")}<span>${late?"<b>Zamanı geldi:</b> ":"Hatırlatılacak: "}${fmtDue(r.due)}${r.rep?` <small>↻ ${REP_TR[r.rep]}</small>`:""}${r.rtext?` — ${esc(r.rtext)}`:""}</span><button id="remEdit">Değiştir</button><button id="remDone">Tamamlandı</button></div>`;
   $("#remEdit").onclick = () => remindModal(r);
-  $("#remDone").onclick = async () => { const before = {due:r.due, text:r.rtext};
-    await api("/api/remind", {path:r.path, due:null}); r.due = undefined; r.rtext = undefined; renderRem(r); renderNote(r); refreshRow(r); status();
-    toast("Hatırlatma tamamlandı", async () => { await api("/api/remind", {path:r.path, due:before.due, text:before.text}); r.due = before.due; r.rtext = before.text; renderRem(r); renderNote(r); refreshRow(r); status(); });
+  $("#remDone").onclick = async () => { const before = {due:r.due, text:r.rtext, rep:r.rep};
+    const res = await api("/api/remdone", {path:r.path});
+    if(res.due){ r.due = res.due; } else { r.due = undefined; r.rtext = undefined; r.rep = undefined; }
+    renderRem(r); renderNote(r); refreshRow(r); status();
+    toast(res.due ? `Tamamlandı — sonraki hatırlatma: ${fmtDue(res.due)}` : "Hatırlatma tamamlandı", async () => { await api("/api/remind", {path:r.path, due:before.due, text:before.text, rep:before.rep}); r.due = before.due; r.rtext = before.text; r.rep = before.rep; renderRem(r); renderNote(r); refreshRow(r); status(); });
     if(S.preset==="reminders") search(); };
 }
 function refreshRow(r){ const i = view.indexOf(r); if(i<0) return; const el = $(`#list .row[data-i="${i}"]`); if(el) el.outerHTML = rowHTML(r, i).replace(/^<div class="grph[\s\S]*?<\/div>(?=<div class="row)/, ""); }
@@ -1646,14 +1979,16 @@ function remindModal(r){
   modal(r.due ? "Hatırlatmayı değiştir" : "Bu dosyayı hatırlat", `<div class="note">${svg("bell")}<span><b>${esc(r.name)}</b> — zamanı gelince Neredeydi açıkken uyarır; dosya “Hatırlatmalar”da en üstte durur.</span></div>
     <div class="rchips">${opts.map(([l],i)=>`<button data-o="${i}">${l}</button>`).join("")}</div>
     <div class="rnform"><span>Ne zaman</span><input type="datetime-local" id="remAt" value="${val(cur)}" style="border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;background:var(--panel);color:var(--text)">
+    <span>Tekrarla</span><select id="remRep" style="border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;background:var(--panel);color:var(--text)">${[["","Tekrarlama"],["day","Her gün"],["week","Her hafta"],["month","Her ay (ör. kira, aidat, fatura)"],["year","Her yıl (ör. sigorta, vergi)"]].map(([v,l])=>`<option value="${v}"${(r.rep||"")===v?" selected":""}>${l}</option>`).join("")}</select>
     <span>Not (isteğe bağlı)</span><input type="text" id="remTx" value="${esc(r.rtext||"")}" placeholder="ör. Ödeme yapılacak, Ahmet Bey'e gönder"></div>`,
     [["Vazgeç",""],["Hatırlat","pri"]], async i => { if(i!==1) return;
       const d = new Date($("#remAt").value); if(isNaN(d)) { toast("Tarih anlaşılamadı"); return; }
-      const before = r.due ? {due:r.due, text:r.rtext} : null;
-      await api("/api/remind", {path:r.path, due:d.getTime()/1000, text:$("#remTx").value});
-      r.due = d.getTime()/1000; r.rtext = $("#remTx").value.trim(); renderRem(r); renderNote(r); refreshRow(r); status();
-      toast(`${fmtDue(r.due)} hatırlatılacak`, async () => { await api("/api/remind", before ? {path:r.path, due:before.due, text:before.text} : {path:r.path, due:null});
-        r.due = before ? before.due : undefined; r.rtext = before ? before.text : undefined; renderRem(r); renderNote(r); refreshRow(r); status(); });
+      const before = r.due ? {due:r.due, text:r.rtext, rep:r.rep} : null;
+      const rp = $("#remRep").value || null;
+      await api("/api/remind", {path:r.path, due:d.getTime()/1000, text:$("#remTx").value, rep:rp});
+      r.due = d.getTime()/1000; r.rtext = $("#remTx").value.trim(); r.rep = rp; renderRem(r); renderNote(r); refreshRow(r); status();
+      toast(`${fmtDue(r.due)} hatırlatılacak${rp?" ("+REP_TR[rp]+")":""}`, async () => { await api("/api/remind", before ? {path:r.path, due:before.due, text:before.text, rep:before.rep} : {path:r.path, due:null});
+        r.due = before ? before.due : undefined; r.rtext = before ? before.text : undefined; r.rep = before ? before.rep : undefined; renderRem(r); renderNote(r); refreshRow(r); status(); });
     });
   $("#mB").querySelectorAll("[data-o]").forEach(b => b.onclick = () => { $("#remAt").value = val(opts[+b.dataset.o][1]); $("#mB").querySelectorAll("[data-o]").forEach(x=>x.classList.toggle("on", x===b)); });
   $("#mB").querySelectorAll("input").forEach(x => x.onkeydown = e => { e.stopPropagation(); if(e.key==="Escape") $("#modal").classList.remove("open"); });
@@ -1685,7 +2020,7 @@ async function copyPaths(){ const s=selected(); await navigator.clipboard.writeT
 function trash(items, extra){
   items = items.filter(r => !r.del); if(!items.length) return;
   const total = items.reduce((a,r)=>a+(r.size>0?r.size:0),0);
-  modal(`${fmtNum(items.length)} öğe çöp kutusuna gönderilsin mi?`,
+  (UIP.confirm_trash===false ? (t, b, bt, cb) => cb(1) : modal)(`${fmtNum(items.length)} öğe çöp kutusuna gönderilsin mi?`,
     `<div class="lst">${items.slice(0,30).map(r=>`• ${esc(r.name)} <small>(${fmtSize(r.size)})</small><br><small>${esc(r.folder)}</small>`).join("<br>")}${items.length>30?`<br>…ve ${items.length-30} öğe daha`:""}</div>
      <div class="note">${svg("undo")}Toplam ${fmtSize(total)}. Geri Dönüşüm Kutusu'na gider; istediğinizde “Silinen dosyalar”dan geri yükleyebilirsiniz. ${extra||""}</div>`,
     [["Vazgeç",""],["Çöpe at","pri"]], async i => { if(i!==1) return;
@@ -1715,7 +2050,7 @@ function restore(items){
       search(); });
 }
 function modal(title, body, buttons, cb){
-  $("#modal .dlg").classList.remove("wide");
+  $("#modal .dlg").classList.remove("wide"); $("#modal .dlg").style.width = "";
   $("#mT").textContent=title; $("#mB").innerHTML=body;
   $("#mA").innerHTML = buttons.map(([t,c],i)=>`<button class="btn ${c}" data-i="${i}">${t}</button>`).join("");
   $("#modal").classList.add("open");
@@ -1748,8 +2083,12 @@ function showMenu(x,y){
 function hideMenu(){ $("#menu").style.display="none"; }
 
 /* ---------------- klavye */
+let pvActive = false; /* en son onizleme paneline mi tiklandi (Ctrl+F orada "belgede bul" olsun) */
+document.addEventListener("mousedown", e => { pvActive = $("#pv").contains(e.target); }, true);
 document.addEventListener("keydown", e => {
   if(e.altKey && e.key==="ArrowLeft"){ e.preventDefault(); goBack(); return; }
+  if(e.key==="F1" || (e.key==="?" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||""))){ e.preventDefault(); showKeys(); return; }
+  if(e.ctrlKey && e.key==="f" && pvActive && $("#pv .pvfind input") && $("#pv .pvfind input").offsetParent){ e.preventDefault(); $("#pv .pvfind input").focus(); $("#pv .pvfind input").select(); return; }
   if((e.ctrlKey && e.key==="f") || e.key==="F3"){ e.preventDefault(); $("#q").focus(); $("#q").select(); }
   else if(e.key==="Escape"){ if($("#modal").classList.contains("open")) $("#modal").classList.remove("open"); else if($("#menu").style.display==="block") hideMenu(); else clearAll(); }
   else if(e.key==="F5"){ e.preventDefault(); $("#rescan").click(); }
@@ -1796,6 +2135,11 @@ window.addEventListener("pagehide", () => navigator.sendBeacon("/api/bye?t="+TOK
   try { buildSide(await api("/api/locations")); } catch(e){}
   renderPins(); loadTags();
   status();
+  api("/api/settings", {}, null, 30000).then(st => { UIP = st;
+    if(st.theme && st.theme !== (localStorage.getItem("nd_theme")||"auto")) applyTheme(st.theme);
+    applyLook(st);
+    if(!S.q){ S.hide_sys = st.hide_sys; S.show_del = st.show_del; S.smart = st.smart; $("#o_sys").checked = S.hide_sys; $("#o_del").checked = S.show_del; if(st.search_mode !== S.mode) setMode(st.search_mode); syncUI(); }
+    if(st.update_check) setTimeout(() => checkUpdate(false), 8000); }).catch(()=>{});
 })();
 </script>
 </body>

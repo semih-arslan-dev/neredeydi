@@ -158,22 +158,41 @@ def _db_remove(path=None):
             pass
 
 
-def db_init():
-    """Dizini hazirlar; dosya bozulmussa silip yeniden olusturur (sonra yeniden taranir)."""
+def db_init(check=True):
+    """Dizini hazirlar; dosya bozulmussa silip yeniden olusturur (sonra yeniden taranir).
+    Tam kontrol (quick_check) buyuk veritabanlarinda acilisi saniyelerce geciktiriyordu; artik yalnizca
+    uygulama bir onceki sefer duzgun kapanmadiysa (cokme, elektrik kesintisi) yapilir."""
     os.makedirs(APP_DIR, exist_ok=True)
+    mark = os.path.join(APP_DIR, "temiz_kapandi")
+    if check and os.path.exists(mark):
+        check = False
+        try:
+            os.remove(mark)  # simdi calisiyoruz; duzgun kapanirsak yeniden yazilir
+        except OSError:
+            pass
     try:
         _db_init()
-        con = sqlite3.connect(DB_PATH, timeout=30)
-        try:
-            ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-        finally:
-            con.close()
+        ok = True
+        if check:
+            con = sqlite3.connect(DB_PATH, timeout=30)
+            try:
+                ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            finally:
+                con.close()
     except sqlite3.DatabaseError:
         ok = False
     if not ok:
         _db_remove()
         _db_init()
-    cdb_init()
+    cdb_init(check)
+
+
+def mark_clean_exit():
+    try:
+        with open(os.path.join(APP_DIR, "temiz_kapandi"), "w") as f:
+            f.write(str(time.time()))
+    except OSError:
+        pass
 
 
 def _cdb_init():
@@ -187,15 +206,17 @@ def _cdb_init():
         con.close()
 
 
-def cdb_init():
+def cdb_init(check=True):
     """Belge icerik onbellegi (aramayi hizlandirir)."""
     try:
         _cdb_init()
-        con = sqlite3.connect(CDB_PATH, timeout=30)
-        try:
-            ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-        finally:
-            con.close()
+        ok = True
+        if check:
+            con = sqlite3.connect(CDB_PATH, timeout=30)
+            try:
+                ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            finally:
+                con.close()
     except sqlite3.DatabaseError:
         ok = False
     if not ok:
@@ -242,7 +263,15 @@ def _db_init():
                     "size INTEGER, mtime REAL, t REAL)")
         con.execute("CREATE TABLE IF NOT EXISTS runs(path TEXT PRIMARY KEY, n INTEGER, t REAL)")
         con.execute("CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY KEY, note TEXT, nnote TEXT, t REAL)")
+        con.execute("CREATE TABLE IF NOT EXISTS events(path TEXT, t REAL, kind TEXT, info TEXT, src TEXT)")
+        con.execute("CREATE INDEX IF NOT EXISTS ix_ev_path ON events(path, t)")
+        con.execute("CREATE INDEX IF NOT EXISTS ix_ev_t ON events(t)")
+        con.execute("CREATE TABLE IF NOT EXISTS daynotes(day TEXT PRIMARY KEY, note TEXT)")
         con.execute("CREATE TABLE IF NOT EXISTS reminders(path TEXT PRIMARY KEY, due REAL, text TEXT, t REAL)")
+        try:
+            con.execute("ALTER TABLE reminders ADD COLUMN rep TEXT")
+        except sqlite3.OperationalError:
+            pass  # zaten var
         create_indexes(con)
         con.commit()
     finally:
@@ -282,9 +311,10 @@ def parse_recycle_info(ipath):
 class Indexer(threading.Thread):
     """Diskleri tarar, dosya bilgilerini SQLite'a yazar."""
 
-    def __init__(self, roots, q):
+    def __init__(self, roots, q, net=()):
         super().__init__(daemon=True)
-        self.roots, self.q = roots, q
+        self.roots, self.q, self.net = roots, q, list(net)
+        self.offline = []
 
     def run(self):
         try:
@@ -318,7 +348,11 @@ class Indexer(threading.Thread):
             con.commit()
             batch.clear()
 
-        stack = list(self.roots)
+        skip = SKIP_PATHS | excluded_paths()
+        # Ulasilamayan ag klasorleri (VPN kapali, ofis disi): taranmaz, eski kayitlari aynen korunur
+        self.offline = [r_ for r_ in self.net if not os.path.isdir(r_)]
+        off = {os.path.normcase(x) for x in self.offline}
+        stack = [r_ for r_ in self.roots if os.path.normcase(r_) not in off]
         while stack:
             d = stack.pop()
             try:
@@ -335,7 +369,7 @@ class Indexer(threading.Thread):
                         nn = norm(e.name)
                         npth = nd + nn
                         if e.is_dir(follow_symlinks=False):
-                            if e.name.lower() in SKIP_DIR_NAMES or os.path.normcase(e.path) in SKIP_PATHS:
+                            if e.name.lower() in SKIP_DIR_NAMES or os.path.normcase(e.path) in skip:
                                 continue
                             if e.is_junction():
                                 continue
@@ -360,8 +394,18 @@ class Indexer(threading.Thread):
                 last_ui = now
                 self.q.put(("progress", count))
 
+        # Ulasilamayan ag klasorlerinin son bilinen listesi yeni listeye aynen tasinir
+        for r_ in self.offline:
+            try:
+                con.execute("INSERT OR IGNORE INTO files_new SELECT * FROM files WHERE path COLLATE NOCASE >= ? "
+                            "AND path COLLATE NOCASE < ?", (r_.rstrip("\\") + "\\", r_.rstrip("\\") + "]"))
+            except sqlite3.Error:
+                pass
+        self.q.put(("net_offline", list(self.offline)))
         # Geri Donusum Kutusu
         for root in self.roots:
+            if root.startswith("\\\\"):
+                continue  # ag klasorlerinin cop kutusu yok
             rb = os.path.join(root, "$Recycle.Bin")
             try:
                 sids = [s.path for s in os.scandir(rb) if s.is_dir()]
@@ -423,13 +467,13 @@ class Indexer(threading.Thread):
                     "size INTEGER, mtime REAL, t REAL)")
         if not con.execute("SELECT 1 FROM files LIMIT 1").fetchone():
             return
-        roots = {r[0].upper() for r in self.roots}
+        roots = tuple(os.path.normcase(r_.rstrip("\\")) + "\\" for r_ in self.roots)
         rows = con.execute("SELECT f.path, f.name, f.nname, f.ext, f.size, f.mtime FROM files f WHERE f.deleted=0 "
                            "AND f.is_dir=0 AND f.sys=0 AND NOT EXISTS (SELECT 1 FROM files_new n WHERE n.path=f.path)"
                            ).fetchall()
         binned = {(o or "").lower() for (o,) in con.execute("SELECT orig FROM files_new WHERE deleted=1")}
         now = time.time()
-        keep = [r for r in rows if r[0][:1].upper() in roots and r[0].lower() not in binned
+        keep = [r for r in rows if os.path.normcase(r[0]).startswith(roots) and r[0].lower() not in binned
                 and (r[3] or "") not in self.JUNK_EXT and not r[1].startswith(("~$", "~", "."))]
         if len(keep) > 20000:  # toplu degisiklik (or. bir disk yeniden duzenlendi): sadece en yenileri
             keep.sort(key=lambda r: -(r[5] or 0))
@@ -857,6 +901,9 @@ class ContentIndexer(threading.Thread):
         have = {r[0]: (r[1], r[2]) for r in cc.execute("SELECT cpath, cmtime, csize FROM content")}
         todo = [r for r in rows if have.get(r[0]) != (r[3], r[2])]
         todo = [r for r in todo if not (r[1] in OCR_IMG and r[2] < IMG_MIN_OCR)]
+        ocr_on = load_settings().get("ocr_on", True)  # ayarlardan kapatilabilir (resim yazisi okunmaz)
+        if not ocr_on:
+            todo = [r for r in todo if r[1] not in OCR_IMG]
         # Once kisa surede biten kullanici belgeleri (Word, Excel, metin), sonra PDF, en son resimler;
         # boylece aramada en cok lazim olanlar ilk dakikada hazir olur.
         todo.sort(key=lambda r: (content_rank(r[1]), -(r[3] or 0)))
@@ -886,7 +933,7 @@ class ContentIndexer(threading.Thread):
             for (path, ext, size, mtime), text in zip(text_jobs, parallel_texts([(r[0], r[1]) for r in text_jobs])):
                 if self.stop_flag:
                     break
-                if ext == "pdf" and len(text.strip()) < 40:
+                if ext == "pdf" and len(text.strip()) < 40 and ocr_on:
                     ocr_jobs.append((path, ext, size, mtime))  # taranmis PDF: yazi tanimaya
                     continue
                 save(path, mtime, size, "text", text)
@@ -903,6 +950,14 @@ class ContentIndexer(threading.Thread):
             cc.executemany("DELETE FROM content WHERE cpath=?", gone)
             cc.commit()
         n = cc.execute("SELECT COUNT(*) FROM content WHERE length(ntext) > 0").fetchone()[0]
+        try:  # silinen kayitlardan kalan bos alan cok buyuduyse dosyayi kucult (bir kez, birkac saniye)
+            free = cc.execute("PRAGMA freelist_count").fetchone()[0] * cc.execute("PRAGMA page_size").fetchone()[0]
+            total = cc.execute("PRAGMA page_count").fetchone()[0] * cc.execute("PRAGMA page_size").fetchone()[0]
+            if not self.stop_flag and free > 200 * 1024 * 1024 and free > 0.4 * total:
+                cc.isolation_level = None
+                cc.execute("VACUUM")
+        except sqlite3.Error:
+            pass
         cc.close()
         self.q.put(("cidx_done", n))
 
@@ -1043,7 +1098,7 @@ def location_paths(key):
         return onedrive_roots() or [os.path.join(HOME, "OneDrive")]
     if key == "home":
         return [HOME]
-    if key and len(key) >= 2 and key[1] == ":":
+    if key and ((len(key) >= 2 and key[1] == ":") or key.startswith("\\\\")):  # surucu yolu ya da ag klasoru
         return [key]
     return None
 
@@ -1830,6 +1885,83 @@ def file_row(p, name, size, mtime, **extra):
     return d
 
 
+# ---------------------------------------------------------------- dosya gecmisi (son yapilan islem)
+EV_KINDS = ("created", "modified", "contents", "renamed", "moved", "copied", "deleted", "restored", "opened")
+
+
+def log_events(items):
+    """items: [(yol, tur, bilgi, kaynak, zayif)]. Ayni dosyada ayni tur 2 dk icinde tekrar ederse tek kayit olur.
+    'zayif' (canli takipten gelen) kayit, son 30 sn icinde Neredeydi'nin kendi kaydi varsa atlanir (cift sayilmasin)."""
+    if not items:
+        return
+    now = time.time()
+    try:
+        con = db_connect()
+        try:
+            for path, kind, info, src, weak in items:
+                r = con.execute("SELECT rowid, kind, t, src FROM events WHERE path=? ORDER BY t DESC LIMIT 1",
+                                (path,)).fetchone()
+                if r and weak and r[3] == "Neredeydi" and now - r[2] < 30:
+                    continue
+                if r and kind in ("modified", "contents") and (
+                        (r[1] == "created" and now - r[2] < 15) or (r[1] not in ("modified", "contents") and now - r[2] < 10)):
+                    continue  # yeni olusan/tasinan dosyaya hemen yazilan icerik ayri bir islem degil
+                if r and r[1] == kind and now - r[2] < 120:
+                    con.execute("UPDATE events SET t=?, info=CASE WHEN ?<>'' THEN ? ELSE info END, "
+                                "src=CASE WHEN ?<>'' THEN ? ELSE src END WHERE rowid=?",
+                                (now, info, info, src, src, r[0]))
+                else:
+                    con.execute("INSERT INTO events(path, t, kind, info, src) VALUES(?,?,?,?,?)",
+                                (path, now, kind, info or "", src or ""))
+            con.commit()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        pass
+
+
+def _is_temp_name(nm):
+    """Office'in kaydederken kullandigi gecici adlar (~WRL0001.tmp, 8 haneli onaltilik ad...)."""
+    nm = nm.lower()
+    ext = os.path.splitext(nm)[1]
+    return nm.startswith(("~", ".~")) or ext in (".tmp", ".temp") or (not ext and re.fullmatch(r"[0-9a-f]{8}", nm) is not None)
+
+
+def record_api_events(route, data, out):
+    """Uygulamanin kendi yaptigi islemleri gecmise yazar (canli takipten daha kesin bilgiyle)."""
+    if not isinstance(out, dict):
+        return
+    N = "Neredeydi"
+    ev = []
+    try:
+        if route == "/api/open":
+            ev = [(p_, "opened", "", N, False) for p_ in (data.get("paths") or [])[:20] if p_ and os.path.exists(p_)]
+        elif route == "/api/trash":
+            ev = [(p_, "deleted", "Geri Dönüşüm Kutusu'na", N, False) for p_ in out.get("done") or []]
+        elif route in ("/api/restore", "/api/untrash"):
+            ev = [(p_, "restored", "", N, False) for p_ in out.get("done") or [] if isinstance(p_, str)]
+        elif route == "/api/rename":
+            ev = [(new, "renamed", os.path.basename(old), N, False) for old, new in out.get("done") or []]
+        elif route == "/api/gather":
+            if data.get("move"):
+                ev = [(new, "moved", os.path.dirname(old), N, False) for old, new in out.get("done") or []]
+            else:
+                ev = [(new, "copied", old, N, False) for old, new in out.get("done") or []]
+        elif route == "/api/moveback":
+            ev = [(back, "moved", os.path.dirname(now_), N, False) for now_, back in out.get("done") or []]
+        elif route in ("/api/organize", "/api/photos") and data.get("apply"):
+            ev = [(new, "moved", os.path.dirname(old), N, False) for old, new in out.get("done") or []]
+        elif route in ("/api/zip", "/api/mergepdf", "/api/imgpdf", "/api/pdfextract") and out.get("path"):
+            what = {"/api/zip": "ZIP paketi", "/api/mergepdf": "PDF birleştirme", "/api/imgpdf": "resimlerden PDF",
+                    "/api/pdfextract": "PDF'den sayfa ayırma"}[route]
+            ev = [(out["path"], "created", what, N, False)]
+        elif route == "/api/shrink" and out.get("folder"):
+            ev = [(out["folder"], "created", "resim küçültme", N, False)]
+    except (TypeError, ValueError):
+        ev = []
+    log_events(ev)
+
+
 # ---------------------------------------------------------------- canli takip
 LIVE_SKIP_EXT = {"tmp", "crdownload", "part", "partial", "download", "lock", "temp"}
 
@@ -1843,7 +1975,7 @@ def live_roots():
             out.append(p)
     out += onedrive_roots()
     sysd = (os.environ.get("SystemDrive") or "C:").upper()
-    out += [d for d in drives() if not d.upper().startswith(sysd)]
+    out += [d for d in active_drives() if not d.upper().startswith(sysd)]
     return out
 
 
@@ -1858,6 +1990,9 @@ class LiveWatcher:
         self.n_new = 0
         self.recent = []  # (zaman, yol) son gelen dosyalar
         self.content_due = 0
+        self.paused = False
+        self.evq = []     # (islem, yol): 1 eklendi, 2 silindi, 3 degisti, 4 eski ad, 5 yeni ad
+        self.removed = {}  # kisa sure once kaybolanlar: tasima mi silme mi henuz belli degil
         self.roots = live_roots()
         for r in self.roots:
             threading.Thread(target=self._watch, args=(r,), daemon=True).start()
@@ -1889,14 +2024,18 @@ class LiveWatcher:
                     if got.value == 0:  # cok fazla degisiklik: bu yerin en ust klasorlerini yeniden oku
                         self.add([root])
                         continue
-                    raw, off, found = buf.raw, 0, []
+                    raw, off, found, acts = buf.raw, 0, [], []
                     while True:
-                        nxt, _act, ln = struct.unpack_from("<III", raw, off)
-                        found.append(os.path.join(root, raw[off + 12:off + 12 + ln].decode("utf-16-le", "ignore")))
+                        nxt, act, ln = struct.unpack_from("<III", raw, off)
+                        fp = os.path.join(root, raw[off + 12:off + 12 + ln].decode("utf-16-le", "ignore"))
+                        found.append(fp)
+                        acts.append((act, fp))
                         if not nxt:
                             break
                         off += nxt
                     self.add(found)
+                    with self.lock:
+                        self.evq.extend(acts)
             finally:
                 k32.CloseHandle(h)
             time.sleep(10)
@@ -1909,6 +2048,18 @@ class LiveWatcher:
         while True:
             time.sleep(2)
             e = self.engine
+            if self.paused:
+                with self.lock:
+                    self.pending.clear()
+                    self.evq.clear()
+                continue
+            with self.lock:
+                evs, self.evq = self.evq, []
+            try:
+                self._events(evs)
+            except Exception:
+                import traceback
+                traceback.print_exc()
             if e.scan.get("running"):
                 continue
             with self.lock:
@@ -1919,9 +2070,62 @@ class LiveWatcher:
                 except Exception:
                     import traceback
                     traceback.print_exc()
-            if self.content_due and time.time() > self.content_due and not e.scan.get("running"):
+            if self.content_due and time.time() > self.content_due and not e.scan.get("running") \
+                    and load_settings().get("content_on", True):
                 self.content_due = 0
                 e.start_content_index()
+
+    def _events(self, evs):
+        """Windows'un bildirdigi degisikliklerden kullaniciya anlamli islemler cikarir:
+        olusturuldu / degistirildi / adi degisti / tasindi / silindi. Office'in kaydederken yaptigi
+        gecici dosya oyunlari (~WRL.tmp, onaltilik adlar) 'degistirildi' sayilir."""
+        now, out, old = time.time(), [], None
+        ex = excluded_paths()
+
+        def skip(p_):
+            nm = os.path.basename(p_).lower()
+            np_ = norm(p_)
+            return (is_sys(np_) or "\\$recycle.bin" in np_ or is_excluded(p_, ex) or _is_temp_name(nm)
+                    or os.path.splitext(nm)[1][1:] in LIVE_SKIP_EXT or nm in ("desktop.ini", "thumbs.db"))
+        for act, p_ in evs:
+            if act == 4:
+                old = p_
+                continue
+            if act == 5:
+                o, old = old, None
+                if skip(p_):
+                    continue
+                self.removed.pop(p_.lower(), None)
+                if not o or _is_temp_name(os.path.basename(o)):
+                    out.append((p_, "modified", "", "", True))  # Office kaydetmesi
+                elif os.path.dirname(o).lower() == os.path.dirname(p_).lower():
+                    out.append((p_, "renamed", os.path.basename(o), "", True))
+                else:
+                    out.append((p_, "moved", os.path.dirname(o), "", True))
+                continue
+            if skip(p_):
+                continue
+            if act == 1:
+                if self.removed.pop(p_.lower(), None):  # ayni yer: silinip yeniden yazildi = kaydedildi
+                    out.append((p_, "modified", "", "", True))
+                    continue
+                nm = os.path.basename(p_).lower()
+                mv = next((k for k, (t0, pp) in self.removed.items()
+                           if os.path.basename(pp).lower() == nm and now - t0 < 6), None)
+                if mv:
+                    _t0, pp = self.removed.pop(mv)
+                    out.append((p_, "moved", os.path.dirname(pp), "", True))
+                else:
+                    out.append((p_, "created", "", "", True))
+            elif act == 2:
+                self.removed[p_.lower()] = (now, p_)
+            elif act == 3:
+                out.append((p_, "contents" if os.path.isdir(p_) else "modified", "", "", True))
+        for k, (t0, pp) in list(self.removed.items()):
+            if now - t0 >= 4:  # geri gelmedi, baska yerde de belirmedi: silindi
+                self.removed.pop(k)
+                out.append((pp, "deleted", "", "", True))
+        log_events(out)
 
     def apply(self, paths, count=True):
         con = db_connect()
@@ -1929,9 +2133,10 @@ class LiveWatcher:
             gen = int(meta_get(con, "gen", "0") or 0)
             rows, gone, now = [], [], time.time()
             new_docs = False
+            ex = excluded_paths()
             for p in sorted(paths):
                 np_ = norm(p)
-                if is_sys(np_) or "\\$recycle.bin" in np_:
+                if is_sys(np_) or "\\$recycle.bin" in np_ or is_excluded(p, ex):
                     continue
                 try:
                     st = os.stat(p, follow_symlinks=False)
@@ -1979,7 +2184,7 @@ class LiveWatcher:
             con.close()
 
     def info(self):
-        return {"n": self.n_new, "on": bool(self.roots),
+        return {"n": self.n_new, "on": bool(self.roots) and not self.paused,
                 "last": [os.path.basename(p) for _t, p in self.recent[-3:]]}
 
 
@@ -2427,6 +2632,305 @@ try {
 """
 
 
+# ---------------------------------------------------------------- ayarlar, kisayollar, guncelleme
+APP_VERSION = "1.1"
+REPO = "semy23prens/neredeydi"
+SETTINGS_PATH = os.path.join(APP_DIR, "ayarlar.json")
+DEFAULT_SETTINGS = {"theme": "auto", "exclude": [], "update_check": False, "last_update": 0, "update_info": None,
+                    # arama
+                    "search_mode": "name", "hide_sys": True, "show_del": True, "smart": True, "max_results": 3000,
+                    # tarama
+                    "scan_mode": "start", "drives_off": [], "content_on": True, "ocr_on": True, "live_on": True,
+                    # gorunum ve davranis
+                    "font": "normal", "density": "normal", "confirm_trash": True,
+                    "tray_on": True, "net_roots": []}
+
+
+def net_roots():
+    """Ayarlardan eklenen ag / sunucu klasorleri (\\\\sunucu\\paylasim ya da baglanmis surucu)."""
+    return [os.path.normpath(x) for x in load_settings().get("net_roots") or [] if x]
+
+
+def active_drives():
+    off = {os.path.normcase(x) for x in load_settings().get("drives_off") or []}
+    return [d for d in drives() if os.path.normcase(d) not in off]
+
+
+def load_settings():
+    s = dict(DEFAULT_SETTINGS)
+    try:
+        with open(SETTINGS_PATH, encoding="utf-8") as f:
+            s.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    return s
+
+
+def save_settings(s):
+    tmp = SETTINGS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, SETTINGS_PATH)
+
+
+def excluded_paths():
+    return {os.path.normcase(p.rstrip("\\")) for p in load_settings().get("exclude") or [] if p}
+
+
+def is_excluded(path, ex=None):
+    ex = excluded_paths() if ex is None else ex
+    if not ex:
+        return False
+    p = os.path.normcase(path)
+    return any(p == e or p.startswith(e + "\\") for e in ex)
+
+
+def special_folder(csidl):
+    import ctypes
+    buf = ctypes.create_unicode_buffer(260)
+    ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf)
+    return buf.value
+
+
+def shortcut_paths():
+    return {"desktop": os.path.join(special_folder(0x10), "Neredeydi.lnk"),  # CSIDL_DESKTOPDIRECTORY
+            "startup": os.path.join(special_folder(0x07), "Neredeydi.lnk")}   # CSIDL_STARTUP
+
+
+_LNK_PS = r"""param($lnk, $target, $arguments, $icon, $hotkey, $wd)
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = $target
+$s.Arguments = $arguments
+$s.WorkingDirectory = $wd
+$s.IconLocation = $icon
+$s.Description = 'Neredeydi - bilgisayarinizdaki her seyi bulur'
+if ($hotkey) { $s.Hotkey = $hotkey }
+$s.Save()
+"""
+
+
+def make_shortcut(lnk, hotkey="", extra=""):
+    import sys
+    if getattr(sys, "frozen", False):
+        target, args, icon = sys.executable, "", sys.executable + ",0"
+        wd = os.path.dirname(sys.executable)
+    else:
+        target = sys.executable.replace("python.exe", "pythonw.exe")
+        script = os.path.abspath(__file__)
+        args, wd = f'"{script}"', os.path.dirname(script)
+        icon = os.path.join(wd, "neredeydi.ico")
+    if extra:
+        args = (args + " " + extra).strip()
+    s = write_script("kisayol.ps1", _LNK_PS)
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", s, lnk, target, args or " ", icon,
+                        hotkey, wd], capture_output=True, encoding="utf-8", creationflags=NO_WINDOW, timeout=30)
+    return r.returncode == 0 and os.path.exists(lnk)
+
+
+def _ver(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "0")[:3]) or (0,)
+
+
+def check_update(force=False):
+    s = load_settings()
+    if not force and (not s.get("update_check") or time.time() - (s.get("last_update") or 0) < 86400):
+        info = s.get("update_info")
+        return info if info and _ver(info.get("latest")) > _ver(APP_VERSION) else {"newer": False}
+    import urllib.request
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                 headers={"User-Agent": "Neredeydi", "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            j = json.load(r)
+    except Exception as e:
+        return {"newer": False, "error": "GitHub'a ulaşılamadı (internet bağlantısı olmayabilir)."}
+    info = {"latest": j.get("tag_name", ""), "url": j.get("html_url", f"https://github.com/{REPO}/releases/latest"),
+            "notes": (j.get("body") or "")[:1500]}
+    info["newer"] = _ver(info["latest"]) > _ver(APP_VERSION)
+    s.update(last_update=time.time(), update_info=info)
+    save_settings(s)
+    return info
+
+
+def next_due(due, rep):
+    """Tekrarlayan hatirlatmanin simdiden sonraki ilk zamani (ayin 31'i gibi gunler her ay korunur)."""
+    import calendar
+    base = datetime.fromtimestamp(due)
+    now = max(datetime.now(), base)  # erken "tamamlandi" denirse de en az bir adim ilerle
+    d, k = base, 0
+    while d <= now:
+        k += 1
+        if rep == "day":
+            d = base + timedelta(days=k)
+        elif rep == "week":
+            d = base + timedelta(days=7 * k)
+        elif rep in ("month", "year"):
+            mm = base.month - 1 + k * (1 if rep == "month" else 12)
+            y, mo = base.year + mm // 12, mm % 12 + 1
+            d = base.replace(year=y, month=mo, day=min(base.day, calendar.monthrange(y, mo)[1]))
+        else:
+            return None
+    return d.timestamp()
+
+
+# ---------------------------------------------------------------- belge turu tanima + KVKK hassas veri
+# Anahtar kelimeler norm() edilmis bicimde (kucuk harf, Turkce karaktersiz). (kelime, agirlik)
+DOC_TYPES = [
+    ("fatura", "Fatura", ["fatura", "invoice", "e-arsiv", "earsiv", "efatura"],
+     [("fatura no", 3), ("fatura tarihi", 3), ("e-fatura", 2), ("e-arsiv fatura", 3), ("ettn", 3), ("fatura tipi", 2),
+      ("vergi dairesi", 1), ("odenecek tutar", 2), ("mal hizmet toplam", 2), ("hesaplanan kdv", 2), ("vergiler dahil", 1),
+      ("senaryo", 1), ("toplam tutar", 1), ("kdv", 1)]),
+    ("irsaliye", "İrsaliye", ["irsaliye", "sevk"],
+     [("irsaliye no", 3), ("sevk irsaliyesi", 3), ("e-irsaliye", 3), ("sevk tarihi", 2), ("teslim alan", 2),
+      ("teslim eden", 2), ("irsaliye", 2), ("fiili sevk", 2), ("despatch", 2)]),
+    ("teklif", "Teklif", ["teklif", "proforma", "quotation", "offer"],
+     [("fiyat teklifi", 3), ("teklifimiz", 3), ("teklif no", 3), ("proforma", 3), ("teklif gecerlilik", 3),
+      ("gecerlilik suresi", 2), ("birim fiyat", 1), ("teslim suresi", 1), ("odeme sekli", 1), ("teklif", 1)]),
+    ("siparis", "Sipariş", ["siparis", "purchase order", "po_", "po-"],
+     [("siparis formu", 3), ("satin alma siparisi", 3), ("satinalma siparisi", 3), ("siparis no", 3),
+      ("purchase order", 3), ("siparis tarihi", 2), ("siparis veren", 2), ("talep no", 1)]),
+    ("sozlesme", "Sözleşme", ["sozlesme", "contract", "protokol", "agreement"],
+     [("isbu sozlesme", 4), ("sozlesmenin konusu", 3), ("taraflar", 2), ("sozlesmenin suresi", 3), ("fesih", 2),
+      ("yururluk", 2), ("ihtilaf", 2), ("yetkili mahkeme", 3), ("madde 1", 1), ("sozlesme", 1), ("protokol", 1)]),
+    ("bordro", "Bordro", ["bordro", "maas", "payroll"],
+     [("bordro", 3), ("brut ucret", 3), ("net ucret", 2), ("sgk isci payi", 3), ("gelir vergisi matrahi", 3),
+      ("damga vergisi", 1), ("issizlik", 1), ("kesintiler toplami", 2), ("puantaj", 2)]),
+    ("cv", "CV / Özgeçmiş", ["cv", "ozgecmis", "resume", "curriculum"],
+     [("ozgecmis", 3), ("curriculum vitae", 3), ("is deneyimi", 2), ("deneyimler", 1), ("egitim bilgileri", 2),
+      ("yetkinlikler", 2), ("referanslar", 2), ("askerlik durumu", 3), ("medeni durum", 2), ("yabanci dil", 1),
+      ("work experience", 2), ("education", 1), ("skills", 1)]),
+    ("dekont", "Dekont", ["dekont", "havale", "eft", "receipt"],
+     [("dekont", 3), ("havale", 2), ("eft", 2), ("fast", 1), ("gonderen", 1), ("alici", 1), ("islem tarihi", 2),
+      ("islem referans", 2), ("aciklama", 1), ("hesaptan", 1)]),
+    ("ekstre", "Ekstre", ["ekstre", "statement"],
+     [("hesap ekstresi", 3), ("kredi karti ekstresi", 3), ("donem borcu", 3), ("son odeme tarihi", 2),
+      ("asgari odeme", 3), ("cari hesap ekstresi", 3), ("devreden bakiye", 2), ("ekstre", 2)]),
+    ("beyanname", "Beyanname / Vergi", ["beyanname", "tahakkuk", "muhtasar"],
+     [("beyanname", 3), ("tahakkuk fisi", 3), ("muhtasar", 3), ("kdv beyannamesi", 3), ("vergilendirme donemi", 2),
+      ("vergi kimlik", 1), ("odenecek vergi", 2), ("gib", 1)]),
+    ("defter", "e-Defter", ["yevmiye", "kebir", "edefter", "e-defter"],
+     [("yevmiye", 3), ("defter-i kebir", 3), ("kebir", 2), ("e-defter", 3), ("berat", 1)]),
+    ("tutanak", "Tutanak / Toplantı", ["tutanak", "toplanti"],
+     [("tutanak", 3), ("toplanti", 2), ("gundem", 2), ("katilimcilar", 2), ("alinan kararlar", 3), ("karar no", 2)]),
+    ("yazi", "Resmi yazı / Dilekçe", ["dilekce", "ust yazi", "yazi"],
+     [("arz ederim", 3), ("geregini", 2), ("bilgilerinize", 2), ("sayi:", 2), ("konu:", 1), ("ilgi:", 2),
+      ("dilekce", 3), ("saygilarimla", 1)]),
+    ("sertifika", "Sertifika / Belge", ["sertifika", "certificate", "katilim belgesi"],
+     [("sertifika", 3), ("katilim belgesi", 3), ("basariyla tamamla", 3), ("certificate", 3), ("bu belge", 1)]),
+    ("makbuz", "Makbuz", ["makbuz", "pusula"],
+     [("serbest meslek makbuzu", 4), ("tahsilat makbuzu", 4), ("gider pusulasi", 4), ("makbuz", 2), ("tahsil", 1)]),
+]
+DOC_LABEL = {k: lbl for k, lbl, _f, _c in DOC_TYPES}
+_EDEFTER_NAME = re.compile(r"^(?:gib-)?\d{10,11}-\d{6}-(?:y|k|yb|kb|dr|ky)-\d+\.")
+
+
+def classify_doc(name, ntext, ext):
+    """(tur, puan) ya da (None, 0). Dosya adi + belgenin basi; e-fatura XML'leri kesin taninir."""
+    head = (ntext or "")[:8000]
+    if ext == "xml":
+        if "<invoice" in head and "ubl" in head:
+            return "fatura", 99
+        if "despatchadvice" in head:
+            return "irsaliye", 99
+        if "xbrl" in head and ("yevmiye" in head or "ledger" in head or "gl-cor" in head):
+            return "defter", 99
+    nn = norm(name or "")
+    if _EDEFTER_NAME.match(nn):  # GIB e-Defter adlandirmasi: VKN-YILAY-Y/K/YB/KB/DR-000000
+        return "defter", 99
+    if ext in TECH_EXT:  # kod/ayar dosyalari (html, js, json...) belge degil
+        return None, 0
+    best, bscore = None, 0
+    for key, _lbl, fkw, ckw in DOC_TYPES:
+        if key == "cv" and ext in ("xls", "xlsx", "xlsm", "csv"):
+            continue  # CV tablo olmaz (personel listeleri CV sanilmasin)
+        fn_hit = any(k in nn for k in fkw)
+        strong = [w for k, w in ckw if w >= 3 and k in head]
+        sc = (6 if fn_hit else 0) + sum(w for k, w in ckw if k in head)
+        ok = (fn_hit and sc >= 7) or len(strong) >= 2 or (strong and sc >= 7)
+        if ok and sc > bscore:
+            best, bscore = key, sc
+    return (best, bscore) if best else (None, 0)
+
+
+_TC_RE = re.compile(r"(?<![\d.,])[1-9]\d{10}(?![\d.,]\d)")
+_IBAN_RE = re.compile(r"(?<![A-Z0-9])TR\s?\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)", re.I)
+_CARD_FMT_RE = re.compile(r"(?<![\d-])(?:\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{4}|3[47]\d{2}[ -]\d{6}[ -]\d{5})(?![\d-])")
+_CARD_RAW_RE = re.compile(r"(?<!\d)\d{15,16}(?!\d)")
+_CARD_CTX = re.compile(r"kredi\s?kart|banka\s?kart|credit\s?card|card\s?(?:no|number)|visa|master\s?card|amex|troy", re.I)
+ANALYSIS_VER = "4"  # kurallar degisince eski sonuclar yeniden hesaplansin
+_PHONE_RE = re.compile(r"(?<![\d+])(?:\+90[\s-]?|0)5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)")
+_TC_CTX = re.compile(r"t\.?\s?c\.?[\s:]|tckn|kimlik|identity|n[uü]fus", re.I)
+_MAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def tc_ok(s):
+    d = [int(c) for c in s]
+    if len(d) != 11 or d[0] == 0 or len(set(d)) == 1:
+        return False
+    return (sum(d[0:9:2]) * 7 - sum(d[1:8:2])) % 10 == d[9] and sum(d[:10]) % 10 == d[10]
+
+
+def iban_ok(s):
+    s = re.sub(r"\s", "", s).upper()
+    if len(s) != 26:
+        return False
+    n = "".join(str(int(c, 36)) for c in s[4:] + s[:4])
+    return int(n) % 97 == 1
+
+
+def luhn_ok(s):
+    d = [int(c) for c in s][::-1]
+    if len(set(d)) == 1:
+        return False
+    return sum(x if i % 2 == 0 else (x * 2 - 9 if x * 2 > 9 else x * 2) for i, x in enumerate(d)) % 10 == 0
+
+
+def mask(s):
+    s = re.sub(r"[\s-]", "", s)
+    return s[:2] + "*" * (len(s) - 4) + s[-2:] if len(s) > 6 else "****"
+
+
+def find_sensitive(text):
+    """Belgedeki dogrulanmis kisisel veriler: {tur: [sayi, ornek_maskeli]}"""
+    out = {}
+    if not text:
+        return out
+    cands = {m.group() for m in _TC_RE.finditer(text)}
+    tcs = {c for c in cands if tc_ok(c)}
+    # Gercek TC sutunlarinda neredeyse hepsi dogrulanir; rastgele 11 haneli sayilarda ancak ~%1'i:
+    if len(cands) >= 10 and len(tcs) < 0.5 * len(cands):
+        tcs = set()
+    elif 0 < len(tcs) <= 2 and not _TC_CTX.search(text):
+        tcs = set()  # tek tuk ve "kimlik" gecmiyorsa tesaduf olabilir
+    ibans = {re.sub(r"\s", "", m.group()).upper() for m in _IBAN_RE.finditer(text) if iban_ok(m.group())}
+    cards = set()
+    # Kart numarasi gercek belgelerde hep "kredi karti / Visa / Mastercard..." ile birlikte gecer; yan yana
+    # Excel hucrelerindeki 4 haneli sayilar ("1000 2000 3000 4000") ya da cari/stok kart kodlari karismasin.
+    raw = [(m.group(), m.start()) for m in list(_CARD_FMT_RE.finditer(text)) + list(_CARD_RAW_RE.finditer(text))
+           if _CARD_CTX.search(text[max(0, m.start() - 80):m.start()])]
+    for g, _pos in raw:
+        dg = re.sub(r"\D", "", g)
+        if re.match(r"4|5[1-5]|2[2-7]|3[47]|6(?:011|5)", dg) and luhn_ok(dg):
+            cards.add(dg)
+    phones = {re.sub(r"\D", "", m.group())[-10:] for m in _PHONE_RE.finditer(text)}
+    mails = {m.group().lower() for m in _MAIL_RE.finditer(text)}
+    for k, v in (("tc", tcs), ("iban", ibans), ("card", cards), ("phone", phones), ("mail", mails)):
+        if v:
+            out[k] = [len(v), mask(sorted(v)[0]) if k != "mail" else ""]
+    return out
+
+
+def kvkk_risk(kv):
+    tc, ib, cd, ph, ml = (kv.get(k, [0])[0] for k in ("tc", "iban", "card", "phone", "mail"))
+    if cd or tc >= 5 or (tc and ib) or ib >= 5:
+        return 3
+    if tc or ib:
+        return 2
+    if ph >= 3 or ml >= 20:
+        return 1
+    return 0
+
+
 KNOWN_TOP = {"desktop", "documents", "downloads", "pictures", "music", "videos", "favorites", "links", "contacts",
              "searches", "saved games", "3d objects", "onedrive", "masaustu", "belgeler", "indirilenler", "resimler",
              "muzik", "videolar"}
@@ -2459,18 +2963,39 @@ class Engine:
         self._opened_busy = True
         threading.Thread(target=self._refresh_opened, daemon=True).start()
         threading.Thread(target=self._pump, daemon=True).start()
-        self.start_index()
-        try:
-            self.live = LiveWatcher(self)
-        except Exception:
-            self.live = None
+        global MAX_RESULTS
+        st = load_settings()
+        MAX_RESULTS = int(st.get("max_results") or MAX_RESULTS)
+        mode = st.get("scan_mode", "start")
+        if mode == "start" or not self.total or (mode == "daily" and time.time() - self.last > 86400):
+            self.start_index()
+        elif st.get("content_on", True):
+            self.start_content_index()  # tarama atlandi: yalnizca yeni belgeleri oku
+        def _prune():
+            try:
+                c_ = db_connect()
+                c_.execute("DELETE FROM events WHERE t < ?", (time.time() - 365 * 86400,))
+                c_.commit()
+                c_.close()
+            except sqlite3.Error:
+                pass
+        threading.Thread(target=_prune, daemon=True).start()
+        tm = threading.Timer(25, lambda: None if self.cidx.get("running") else self.start_analysis())
+        tm.daemon = True
+        tm.start()
+        self.live = None
+        if st.get("live_on", True):
+            try:
+                self.live = LiveWatcher(self)
+            except Exception:
+                self.live = None
 
     # ---- tarama
     def start_index(self):
         if self.indexer and self.indexer.is_alive():
             return
         self.scan.update(running=True, count=0, error=None)
-        self.indexer = Indexer(drives(), self.q)
+        self.indexer = Indexer(active_drives() + net_roots(), self.q, net_roots())
         self.indexer.start()
 
     def _pump(self):
@@ -2486,8 +3011,11 @@ class Engine:
                 self.last = time.time()
                 self.scan.update(running=False)
                 _SPACE_CACHE.clear()
-                self.start_content_index()
+                if load_settings().get("content_on", True):
+                    self.start_content_index()
                 threading.Thread(target=self._warm, daemon=True).start()
+            elif k == "net_offline":
+                self.net_offline = msg[1]
             elif k == "index_error":
                 self.scan.update(running=False, error=msg[1])
             elif k == "cidx":
@@ -2539,6 +3067,7 @@ class Engine:
             st = {}
         if st.get("finished"):
             self.cidx.update(running=False, ready=st.get("ready", self.cidx["ready"]))
+            self.start_analysis()  # yeni okunan belgelerin turu ve kisisel veri kontrolu
         elif "total" in st:
             self.cidx.update(done=st["done"], total=st["total"])
         if self.cindexer is not None and self.cindexer.poll() is not None and not st.get("finished"):
@@ -2604,6 +3133,10 @@ class Engine:
             return self.gone(p)
         if p.get("preset") == "frequent":
             return self.frequent(p)
+        if p.get("preset") == "doctypes":
+            return self.doctypes(p)
+        if p.get("preset") == "kvkk":
+            return self.kvkk(p)
         if p.get("preset") == "reminders":
             return self.reminders(p)
         if p.get("preset") == "similar":
@@ -2711,13 +3244,26 @@ class Engine:
             pass
         try:
             con = db_connect()
+            keys = {(d["orig"] if d.get("del") and d.get("orig") else d["path"]): d for d in rows}
+            kl = list(keys)
+            for i in range(0, len(kl), 900):
+                ch = kl[i:i + 900]
+                for pth, kind, info, src, t in con.execute(
+                        f"SELECT path, kind, info, src, MAX(t) FROM events WHERE path IN ({','.join('?' * len(ch))}) "
+                        "GROUP BY path", ch):
+                    keys[pth]["ev"] = {"kind": kind, "info": info, "src": src, "t": t}
+            con.close()
+        except sqlite3.Error:
+            pass
+        try:
+            con = db_connect()
             con.execute("CREATE TABLE IF NOT EXISTS reminders(path TEXT PRIMARY KEY, due REAL, text TEXT, t REAL)")
-            rmap = {r[0]: (r[1], r[2]) for r in con.execute("SELECT path, due, text FROM reminders")}
+            rmap = {r[0]: (r[1], r[2], r[3]) for r in con.execute("SELECT path, due, text, rep FROM reminders")}
             con.close()
             if rmap:
                 for d in rows:
                     if d["path"] in rmap:
-                        d["due"], d["rtext"] = rmap[d["path"]]
+                        d["due"], d["rtext"], d["rep"] = rmap[d["path"]]
         except sqlite3.Error:
             pass
         try:
@@ -3208,6 +3754,16 @@ class Engine:
                 ph = exif_info(path)
                 if ph:
                     res["photo"] = ph
+            try:
+                cc = cdb_connect()
+                mr = cc.execute("SELECT dtype, kv FROM docmeta WHERE path=?", (path,)).fetchone()
+                cc.close()
+                if mr and mr[0]:
+                    res["dtype"] = DOC_LABEL.get(mr[0], mr[0])
+                if mr and mr[1]:
+                    res["kvkk"] = {k: v for k, v in json.loads(mr[1]).items() if k in ("tc", "iban", "card", "phone")}
+            except sqlite3.Error:
+                pass
             if ext in ("docx", "docm", "dotx", "xlsx", "xlsm", "pptx", "pptm"):
                 oi = office_info(path)
                 if oi:
@@ -4112,13 +4668,14 @@ class Engine:
 
     # ---- hatirlatmalar
     @staticmethod
-    def remind(path, due, text):
+    def remind(path, due, text, rep=None):
         con = db_connect()
         try:
             con.execute("CREATE TABLE IF NOT EXISTS reminders(path TEXT PRIMARY KEY, due REAL, text TEXT, t REAL)")
             if due:
-                con.execute("INSERT OR REPLACE INTO reminders VALUES(?,?,?,?)",
-                            (path, float(due), (text or "").strip()[:300], time.time()))
+                con.execute("INSERT OR REPLACE INTO reminders(path, due, text, t, rep) VALUES(?,?,?,?,?)",
+                            (path, float(due), (text or "").strip()[:300], time.time(),
+                             rep if rep in ("day", "week", "month", "year") else None))
             else:
                 con.execute("DELETE FROM reminders WHERE path=?", (path,))
             con.commit()
@@ -4130,13 +4687,13 @@ class Engine:
         con = db_connect()
         try:
             con.execute("CREATE TABLE IF NOT EXISTS reminders(path TEXT PRIMARY KEY, due REAL, text TEXT, t REAL)")
-            rows = con.execute("SELECT r.path, r.due, r.text, f.name, f.ext, f.is_dir, f.size, f.mtime FROM reminders r "
+            rows = con.execute("SELECT r.path, r.due, r.text, f.name, f.ext, f.is_dir, f.size, f.mtime, r.rep FROM reminders r "
                                "LEFT JOIN files f ON f.path = r.path ORDER BY r.due").fetchall()
         finally:
             con.close()
         now, out = time.time(), []
         end_today = datetime.combine(datetime.now().date(), datetime.max.time()).timestamp()
-        for path, due, text, name, ext, is_dir, size, mtime in rows:
+        for path, due, text, name, ext, is_dir, size, mtime, rp in rows:
             if name is None:  # dosya taranmamis ya da tasinmis
                 name = os.path.basename(path)
                 ext = os.path.splitext(name)[1][1:].lower()
@@ -4146,7 +4703,7 @@ class Engine:
                 except OSError:
                     size, mtime, is_dir = 0, 0, False
             d = row_dict((path, name, ext, is_dir, size, mtime, None, 0))
-            d.update(due=due, rtext=text, overdue=due <= now,
+            d.update(due=due, rtext=text, rep=rp, overdue=due <= now,
                      hdr="Zamanı geldi" if due <= now else "Bugün" if due <= end_today else "Yaklaşan hatırlatmalar")
             out.append(d)
         return {"rows": self.attach_marks(out), "special": "reminders",
@@ -4213,6 +4770,601 @@ class Engine:
     def media(path):
         return media_info(path)
 
+    # ---- ayarlar (genisletilmis)
+    UI_KEYS = {"search_mode": ("name", "content"), "font": ("small", "normal", "large", "xlarge"),
+               "density": ("normal", "compact")}
+    BOOL_KEYS = ("hide_sys", "show_del", "smart", "confirm_trash", "content_on", "ocr_on", "live_on", "update_check",
+                 "tray_on")
+
+    def settings_get(self):
+        s = load_settings()
+        sc = shortcut_paths()
+        sysd = (os.environ.get("SystemDrive") or "C:").upper()
+        off = {os.path.normcase(x) for x in s.get("drives_off") or []}
+        drv = [{"d": d, "on": os.path.normcase(d) not in off, "sys": d.upper().startswith(sysd)} for d in drives()]
+
+        def size_of(*paths):
+            t = 0
+            for p_ in paths:
+                if os.path.isdir(p_):
+                    t += sum(x[2] for x in walk_entries(p_, 100000) if not x[4])
+                elif os.path.exists(p_):
+                    t += os.path.getsize(p_)
+            return t
+        out = {k: s.get(k, DEFAULT_SETTINGS.get(k)) for k in DEFAULT_SETTINGS if k not in ("last_update", "update_info")}
+        out.update(version=APP_VERSION, repo=f"https://github.com/{REPO}", data_dir=APP_DIR, drives=drv,
+                   desktop=os.path.exists(sc["desktop"]), startup=os.path.exists(sc["startup"]),
+                   storage={"index": size_of(DB_PATH, DB_PATH + "-wal"), "content": size_of(CDB_PATH, CDB_PATH + "-wal"),
+                            "thumbs": size_of(os.path.join(APP_DIR, "onizleme"))},
+                   last_scan=self.last, total=self.total,
+                   net_offline=[x for x in getattr(self, "net_offline", []) or []])
+        return out
+
+    def settings_set(self, p):
+        global MAX_RESULTS
+        s = load_settings()
+        msg = ""
+        if p.get("theme") in ("auto", "light", "dark"):
+            s["theme"] = p["theme"]
+        for k, allowed in self.UI_KEYS.items():
+            if p.get(k) in allowed:
+                s[k] = p[k]
+        for k in self.BOOL_KEYS:
+            if k in p:
+                s[k] = bool(p[k])
+        if p.get("scan_mode") in ("start", "daily", "manual"):
+            s["scan_mode"] = p["scan_mode"]
+        if "max_results" in p:
+            try:
+                s["max_results"] = MAX_RESULTS = max(200, min(20000, int(p["max_results"])))
+            except (TypeError, ValueError):
+                pass
+        if "drive" in p:  # {"drive": "D:\\", "on": false}
+            d, on = os.path.normcase(p["drive"]), bool(p.get("on"))
+            off = {os.path.normcase(x) for x in s.get("drives_off") or []}
+            off = (off - {d}) if on else (off | {d})
+            if len([x for x in drives() if os.path.normcase(x) not in off]) == 0:
+                return {"error": "En az bir disk taranmalı."}
+            s["drives_off"] = sorted(off)
+            msg = "Diskler yeniden taranıyor…"
+        add = p.get("exclude_add")
+        if add:
+            add = os.path.normpath(add)
+            if len(add.rstrip("\\")) <= 2:
+                return {"error": "Bütün bir diski kapatmak için “Taranacak diskler”deki işareti kaldırın."}
+            if os.path.normcase(add) not in {os.path.normcase(x) for x in s["exclude"]}:
+                s["exclude"].append(add)
+            con = db_connect()
+            try:
+                n = con.execute("SELECT COUNT(*) FROM files WHERE path COLLATE NOCASE >= ? AND path COLLATE NOCASE < ?",
+                                (add + "\\", add + "]")).fetchone()[0]
+                con.execute("DELETE FROM files WHERE path = ? OR (path COLLATE NOCASE >= ? AND path COLLATE NOCASE < ?)",
+                            (add, add + "\\", add + "]"))
+                con.commit()
+                self.total = con.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+            finally:
+                con.close()
+            msg = f"{n} öğe listeden çıkarıldı; bu klasör bundan sonra taranmayacak."
+        rm = p.get("exclude_remove")
+        if rm:
+            s["exclude"] = [x for x in s["exclude"] if os.path.normcase(x) != os.path.normcase(rm)]
+            msg = "Klasör yeniden taranıyor; birazdan aramada görünecek."
+        nadd = (p.get("net_add") or "").strip().strip('"')
+        if nadd:
+            nadd = os.path.normpath(nadd)
+            if not (nadd.startswith("\\\\") or (len(nadd) >= 3 and nadd[1] == ":")):
+                return {"error": "Ağ klasörü \\\\sunucu\\paylaşım biçiminde olmalı (ya da Z:\\ gibi bağlı bir sürücü)."}
+            if not os.path.isdir(nadd):
+                return {"error": f"{nadd} klasörüne şu an ulaşılamıyor. Adresi, ağ bağlantısını ya da VPN'i kontrol edin."}
+            if os.path.normcase(nadd) not in {os.path.normcase(x) for x in s["net_roots"]}:
+                s["net_roots"] = list(s.get("net_roots") or []) + [nadd]
+            msg = "Ağ klasörü eklendi; taranıyor. Büyük klasörlerde birkaç dakika sürebilir."
+        nrm = p.get("net_remove")
+        if nrm:
+            s["net_roots"] = [x for x in s.get("net_roots") or [] if os.path.normcase(x) != os.path.normcase(nrm)]
+            msg = "Ağ klasörü kaldırıldı; dosyaları bir sonraki taramada listeden çıkacak."
+        save_settings(s)
+        if nadd or nrm:
+            self.start_index()
+        # degisikliklerin hemen etkisi
+        if rm or "drive" in p:
+            self.start_index()
+        if "live_on" in p:
+            if s["live_on"] and not getattr(self, "live", None):
+                try:
+                    self.live = LiveWatcher(self)
+                except Exception:
+                    self.live = None
+            if getattr(self, "live", None):
+                self.live.paused = not s["live_on"]
+        if "content_on" in p:
+            if s["content_on"]:
+                self.start_content_index()
+            else:
+                self.stop_content_index()
+        out = self.settings_get()
+        out["msg"] = msg
+        return out
+
+    def stop_content_index(self):
+        ci = self.cindexer
+        if ci and ci.poll() is None:
+            try:
+                subprocess.run(["taskkill", "/PID", str(ci.pid), "/T", "/F"], capture_output=True,
+                               creationflags=NO_WINDOW, timeout=10)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        self.cidx.update(running=False)
+
+    def reread_documents(self):
+        """Belge icerik onbellegini silip bastan okut (bozuk/eksik okuma suphesinde)."""
+        self.stop_content_index()
+        cc = cdb_connect()
+        try:
+            cc.execute("DELETE FROM content")
+            cc.commit()
+        finally:
+            cc.close()
+        self.cidx["ready"] = 0
+        self.start_content_index()
+        return {"ok": True}
+
+    @staticmethod
+    def clear_thumbs():
+        d = os.path.join(APP_DIR, "onizleme")
+        n = 0
+        for x in os.listdir(d) if os.path.isdir(d) else []:
+            try:
+                os.remove(os.path.join(d, x))
+                n += 1
+            except OSError:
+                pass
+        return {"count": n}
+
+    # ---- yedek: notlar, etiketler, yildizlar, hatirlatmalar, ayarlar
+    def export_data(self, ui):
+        con = db_connect()
+        try:
+            data = {"app": "Neredeydi", "version": APP_VERSION, "created": datetime.now().isoformat(timespec="seconds"),
+                    "settings": {k: v for k, v in load_settings().items() if k not in ("last_update", "update_info")},
+                    "ui": ui or {}}
+            for t, cols in (("marks", "path, star, tags, t"), ("notes", "path, note, nnote, t"),
+                            ("reminders", "path, due, text, t, rep"), ("runs", "path, n, t")):
+                data[t] = [list(r) for r in con.execute(f"SELECT {cols} FROM {t}")]
+        finally:
+            con.close()
+        dst = unique_target(out_folder(), f"Neredeydi yedek {datetime.now():%Y-%m-%d}.json")
+        with open(dst, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        self._touch([dst])
+        return {"path": dst, "counts": {t: len(data[t]) for t in ("marks", "notes", "reminders", "runs")}}
+
+    def import_data(self):
+        out = {}
+
+        def run():
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            out["p"] = filedialog.askopenfilename(title="Neredeydi yedek dosyasını seçin", parent=root,
+                                                  filetypes=[("Neredeydi yedeği", "*.json")])
+            root.destroy()
+        t = threading.Thread(target=run)
+        t.start()
+        t.join()
+        path = out.get("p")
+        if not path:
+            return {"cancel": True}
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("app") != "Neredeydi":
+                return {"error": "Bu bir Neredeydi yedek dosyası değil."}
+        except (OSError, ValueError):
+            return {"error": "Dosya okunamadı."}
+        con = db_connect()
+        counts = {}
+        try:
+            for t, n_ in (("marks", 4), ("notes", 4), ("reminders", 5), ("runs", 3)):
+                rows = [r for r in data.get(t) or [] if isinstance(r, list) and len(r) == n_]
+                con.executemany(f"INSERT OR REPLACE INTO {t} VALUES({','.join('?' * n_)})"
+                                if t != "reminders" else
+                                "INSERT OR REPLACE INTO reminders(path, due, text, t, rep) VALUES(?,?,?,?,?)", rows)
+                counts[t] = len(rows)
+            con.commit()
+        finally:
+            con.close()
+        s = load_settings()
+        for k, v in (data.get("settings") or {}).items():
+            if k in DEFAULT_SETTINGS and k not in ("last_update", "update_info"):
+                s[k] = v
+        save_settings(s)
+        return {"counts": counts, "ui": data.get("ui") or {}}
+
+    def shortcut(self, kind, on):
+        sc = shortcut_paths()
+        lnk = sc.get(kind)
+        if not lnk:
+            return {"error": "?"}
+        if on:
+            ok = make_shortcut(lnk, "CTRL+ALT+N" if kind == "desktop" else "", "" if kind == "desktop" else "--tepside")
+            if not ok:
+                return {"error": "Kısayol oluşturulamadı."}
+        else:
+            try:
+                os.remove(lnk)
+            except OSError:
+                pass
+        return self.settings_get()
+
+    @staticmethod
+    def clear_history(what):
+        con = db_connect()
+        try:
+            if what == "runs":
+                con.execute("DELETE FROM runs")
+            con.commit()
+        finally:
+            con.close()
+        return {"ok": True}
+
+    @staticmethod
+    def open_url(url):
+        import webbrowser
+        if not str(url).startswith(f"https://github.com/{REPO}"):
+            return {"error": "izin yok"}
+        webbrowser.open(url)
+        return {"ok": True}
+
+    @staticmethod
+    def history(path):
+        """Dosyanin gecmisi; adi degistiyse ya da tasindiysa eski ad/yerdeki gecmis de eklenir."""
+        con = db_connect()
+        out, cur, seen = [], path, {path.lower()}
+        try:
+            for _ in range(15):
+                rows = con.execute("SELECT t, kind, info, src FROM events WHERE path=? ORDER BY t DESC LIMIT 200",
+                                   (cur,)).fetchall()
+                out += [{"t": t, "kind": k, "info": i, "src": s_, "path": cur} for t, k, i, s_ in rows]
+                prev = None
+                for t, k, i, s_ in reversed(rows):  # bu ada/yere nasil gelindi (en eski ad/yer degisikligi)
+                    if k == "renamed" and i:
+                        prev = os.path.join(os.path.dirname(cur), i)
+                    elif k == "moved" and i:
+                        prev = os.path.join(i, os.path.basename(cur))
+                    if prev:
+                        break
+                if not prev or prev.lower() in seen:
+                    break
+                seen.add(prev.lower())
+                cur = prev
+        finally:
+            con.close()
+        out.sort(key=lambda x: -x["t"])
+        return {"events": out[:300]}
+
+    @staticmethod
+    def rem_done(path):
+        con = db_connect()
+        try:
+            r = con.execute("SELECT due, rep FROM reminders WHERE path=?", (path,)).fetchone()
+            if r and r[1]:
+                nd = next_due(r[0], r[1])
+                if nd:
+                    con.execute("UPDATE reminders SET due=? WHERE path=?", (nd, path))
+                    con.commit()
+                    return {"due": nd, "rep": r[1]}
+            con.execute("DELETE FROM reminders WHERE path=?", (path,))
+            con.commit()
+            return {"due": None}
+        finally:
+            con.close()
+
+    # ---- belge analizi: tur tanima + KVKK (arka planda, sonuclar saklanir)
+    def start_analysis(self):
+        an = getattr(self, "_an", None)
+        if an and an.get("running"):
+            return
+        self._an = {"running": True, "done": 0, "total": 0}
+        threading.Thread(target=self._analysis_job, daemon=True).start()
+
+    def _analysis_job(self):
+        an = self._an
+        try:
+            cc = cdb_connect()
+            cc.execute("CREATE TABLE IF NOT EXISTS docmeta(path TEXT PRIMARY KEY, mtime REAL, size INTEGER, dtype TEXT, "
+                       "score INTEGER, kv TEXT, risk INTEGER)")
+            cc.execute("CREATE TABLE IF NOT EXISTS ameta(k TEXT PRIMARY KEY, v TEXT)")
+            v = cc.execute("SELECT v FROM ameta WHERE k='ver'").fetchone()
+            if not v or v[0] != ANALYSIS_VER:
+                cc.execute("DELETE FROM docmeta")
+                cc.execute("INSERT OR REPLACE INTO ameta VALUES('ver', ?)", (ANALYSIS_VER,))
+                cc.commit()
+            have = {r[0]: (r[1], r[2]) for r in cc.execute("SELECT path, mtime, size FROM docmeta")}
+            cur = {r[0]: (r[1], r[2]) for r in cc.execute("SELECT cpath, cmtime, csize FROM content")}
+            todo = [p_ for p_, v in cur.items() if have.get(p_) != v]
+            an["total"] = len(todo)
+            batch = []
+            for i, path in enumerate(todo):
+                r = cc.execute("SELECT cmtime, csize, ctext, ntext FROM content WHERE cpath=?", (path,)).fetchone()
+                if not r:
+                    continue
+                name = os.path.basename(path)
+                ext = os.path.splitext(name)[1][1:].lower()
+                dt, sc = classify_doc(name, r[3], ext)
+                kv = find_sensitive(r[2] or "")
+                batch.append((path, r[0], r[1], dt, sc, json.dumps(kv) if kv else None, kvkk_risk(kv)))
+                if len(batch) >= 100:
+                    cc.executemany("INSERT OR REPLACE INTO docmeta VALUES(?,?,?,?,?,?,?)", batch)
+                    cc.commit()
+                    batch.clear()
+                an["done"] = i + 1
+            if batch:
+                cc.executemany("INSERT OR REPLACE INTO docmeta VALUES(?,?,?,?,?,?,?)", batch)
+            gone = [(p_,) for p_ in have if p_ not in cur]
+            cc.executemany("DELETE FROM docmeta WHERE path=?", gone)
+            cc.commit()
+            cc.close()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        finally:
+            an.update(running=False, t=time.time())
+
+    def _meta_rows(self, where, args=()):
+        con = db_connect()
+        try:
+            con.execute("ATTACH DATABASE ? AS cx", (CDB_PATH,))
+            con.execute("CREATE TABLE IF NOT EXISTS cx.docmeta(path TEXT PRIMARY KEY, mtime REAL, size INTEGER, "
+                        "dtype TEXT, score INTEGER, kv TEXT, risk INTEGER)")
+            return con.execute("SELECT f.path,f.name,f.ext,f.is_dir,f.size,f.mtime,f.orig,f.deleted,m.dtype,m.kv,m.risk "
+                               f"FROM cx.docmeta m JOIN files f ON f.path = m.path WHERE {where}", args).fetchall()
+        finally:
+            con.close()
+
+    def _an_busy(self):
+        """Hic sonuc yokken analiz suruyorsa 'bekle' cevabi."""
+        an = getattr(self, "_an", None) or {}
+        if not an:
+            self.start_analysis()
+            an = self._an
+        return an
+
+    def doctypes(self, p):
+        an = self._an_busy()
+        rows = self._meta_rows("m.dtype IS NOT NULL")
+        if not rows and an.get("running"):
+            return {"rows": [], "special": "doctypes", "busy": True, "done": an["done"], "total": an["total"],
+                    "busy_text": "Belgeler inceleniyor"}
+        counts = {}
+        for r in rows:
+            counts[r[8]] = counts.get(r[8], 0) + 1
+        want = p.get("dtype")
+        order = {k: i for i, (k, *_x) in enumerate(DOC_TYPES)}
+        sel = [r for r in rows if not want or r[8] == want]
+        sel.sort(key=lambda r: (order.get(r[8], 99), -(r[5] or 0)))
+        out = []
+        for r in sel[:MAX_RESULTS]:
+            d = row_dict(r[:8])
+            d.update(dtype=r[8], hdr=None if want else DOC_LABEL.get(r[8], r[8]))
+            out.append(d)
+        summ = [[k, DOC_LABEL[k], counts[k]] for k, *_x in DOC_TYPES if counts.get(k)]
+        return {"rows": self.attach_marks(out), "special": "doctypes",
+                "summary": {"types": summ, "total": len(rows), "partial": bool(an.get("running"))}}
+
+    RISK_HDR = {3: "Yüksek risk — kart numarası ya da çok sayıda kimlik / IBAN içeriyor",
+                2: "Orta risk — TC kimlik ya da IBAN içeriyor",
+                1: "Düşük risk — telefon / e-posta listeleri"}
+    KV_TR = {"tc": "TC kimlik", "iban": "IBAN", "card": "kart no", "phone": "telefon", "mail": "e-posta"}
+
+    @classmethod
+    def kv_text(cls, kv):
+        return " · ".join(f"{v[0]} {cls.KV_TR[k]}" for k, v in kv.items() if k in cls.KV_TR)
+
+    def kvkk(self, p):
+        an = self._an_busy()
+        rows = self._meta_rows("m.risk >= 1")
+        if not rows and an.get("running"):
+            return {"rows": [], "special": "kvkk", "busy": True, "done": an["done"], "total": an["total"],
+                    "busy_text": "Belgeler kişisel veri için taranıyor"}
+        unsafe = [norm(os.path.join(HOME, x)) + "\\" for x in ("Desktop", "Downloads", "Masaüstü", "İndirilenler")]
+        unsafe += [norm(x) + "\\" for x in onedrive_roots()]
+        out = []
+        for r in sorted(rows, key=lambda r: (-r[10], -sum(v[0] for v in json.loads(r[9] or "{}").values()))):
+            kv = json.loads(r[9] or "{}")
+            d = row_dict(r[:8])
+            full = norm(d["orig"] if d["del"] else d["path"])
+            where = "Çöp kutusunda" if d["del"] else ("Bulutla eşitleniyor" if "onedrive" in full else
+                                                      "Korumasız yerde" if any(full.startswith(u) for u in unsafe) else "")
+            d.update(kv=kv, risk=r[10], hdr=self.RISK_HDR[r[10]], grpsel=True,
+                     note=self.kv_text(kv) + (f" · {where}" if where and not d["del"] else ""))
+            out.append(d)
+        summ = {k: sum(1 for d in out if d["risk"] == k) for k in (3, 2, 1)}
+        return {"rows": self.attach_marks(out[:MAX_RESULTS]), "special": "kvkk",
+                "summary": {"high": summ[3], "mid": summ[2], "low": summ[1], "partial": bool(an.get("running"))}}
+
+    # ---- is gunlugu (Zaman tuneli 2.0): projeler, tahmini sure, olay akisi, gunluk not, rapor
+    WORK_GAP = 10 * 60  # her etkinlik oncesindeki 10 dakika "calisma" sayilir; ust uste binenler birlesir
+
+    @staticmethod
+    def _proj_roots():
+        roots = [(os.path.join(HOME, "Desktop"), "Masaüstü"), (os.path.join(HOME, "Documents"), "Belgeler"),
+                 (os.path.join(HOME, "Downloads"), "İndirilenler"), (os.path.join(HOME, "Pictures"), "Resimler")]
+        roots += [(r_, "OneDrive") for r_ in onedrive_roots()]
+        roots.append((HOME, "Kullanıcı klasörü"))
+        return [(os.path.normcase(r_), r_, lbl) for r_, lbl in roots]
+
+    @classmethod
+    def project_of(cls, path, roots=None):
+        """Dosyanin 'projesi': bilinen bir yerin (Masaustu, Belgeler, OneDrive, disk) altindaki ilk klasor."""
+        roots = roots or cls._proj_roots()
+        pn = os.path.normcase(path)
+        for nr, r_, lbl in roots:
+            if pn.startswith(nr + "\\"):
+                parts = path[len(r_) + 1:].split("\\")
+                if len(parts) > 1:
+                    return parts[0], os.path.join(r_, parts[0])
+                return f"{lbl} (dağınık)", r_
+        drv, rest = os.path.splitdrive(path)
+        parts = rest.strip("\\").split("\\")
+        if len(parts) > 1:
+            return parts[0], drv + "\\" + parts[0]
+        return f"Disk {drv}", drv + "\\"
+
+    @classmethod
+    def _minutes(cls, times):
+        """Etkinlik anlarindan tahmini calisma suresi (dk): her anin onceki 10 dakikasinin birlesimi."""
+        tot, end = 0, None
+        for t in sorted(times):
+            s_ = t - cls.WORK_GAP
+            if end is None or s_ > end:
+                tot += cls.WORK_GAP
+            else:
+                tot += t - end
+            end = t
+        return round(tot / 60)
+
+    def worklog(self, p):
+        d0 = datetime.strptime(p.get("from"), "%Y-%m-%d")
+        d1 = datetime.strptime(p.get("to") or p.get("from"), "%Y-%m-%d") + timedelta(days=1)
+        t0, t1 = d0.timestamp(), d1.timestamp()
+        single = (d1 - d0).days == 1
+        acts = []  # (zaman, yol, tur, satir_bilgisi)
+        con = db_connect()
+        try:
+            for r in con.execute("SELECT path,name,ext,is_dir,size,mtime,orig,deleted FROM files WHERE is_dir=0 AND "
+                                 "deleted=0 AND sys=0 AND mtime >= ? AND mtime < ? ORDER BY mtime DESC LIMIT 4000",
+                                 (t0, t1)):
+                if _is_temp_name(r[1]) or (r[2] or "") in LIVE_SKIP_EXT or r[1].lower() in ("desktop.ini", "thumbs.db"):
+                    continue
+                acts.append((r[5], r[0], "modified", r))
+            for path, t, kind, info in con.execute("SELECT path, t, kind, info FROM events WHERE t >= ? AND t < ? "
+                                                   "AND kind NOT IN ('contents') ORDER BY t DESC LIMIT 4000", (t0, t1)):
+                acts.append((t, path, kind, info))
+            notes = {d: n for d, n in con.execute("SELECT day, note FROM daynotes WHERE day >= ? AND day < ?",
+                                                  (d0.strftime("%Y-%m-%d"), d1.strftime("%Y-%m-%d")))}
+        finally:
+            con.close()
+        _ts, opened = getattr(self, "_opened_cache", (0, {}))
+        for path, t in (opened or {}).items():
+            if t0 <= t < t1 and not is_sys(norm(path)):
+                acts.append((t, path, "opened", ""))
+        roots = self._proj_roots()
+        days, projs = {}, {}
+        for t, path, kind, _x in acts:
+            day = datetime.fromtimestamp(t).strftime("%Y-%m-%d")
+            dd = days.setdefault(day, {"times": [], "paths": set()})
+            dd["times"].append(t)
+            dd["paths"].add(path.lower())
+            name, root = self.project_of(path, roots)
+            pj = projs.setdefault(root.lower(), {"name": name, "root": root, "times": [], "paths": set(), "kinds": {}})
+            pj["times"].append(t)
+            pj["paths"].add(path.lower())
+            pj["kinds"][kind] = pj["kinds"].get(kind, 0) + 1
+        out_days = []
+        d = d0
+        while d < d1:
+            k = d.strftime("%Y-%m-%d")
+            dd = days.get(k)
+            out_days.append({"d": k, "minutes": self._minutes(dd["times"]) if dd else 0, "files": len(dd["paths"]) if dd else 0,
+                             "first": min(dd["times"]) if dd else None, "last": max(dd["times"]) if dd else None,
+                             "note": notes.get(k, "")})
+            d += timedelta(days=1)
+        out_proj = sorted(({"name": v["name"], "root": v["root"], "minutes": self._minutes(v["times"]),
+                            "files": len(v["paths"]), "first": min(v["times"]), "last": max(v["times"]), "kinds": v["kinds"]}
+                           for v in projs.values()), key=lambda x: -x["minutes"])
+        res = {"days": out_days, "projects": out_proj, "total": sum(x["minutes"] for x in out_days)}
+        if p.get("rows"):
+            want = p.get("project")
+            rows, seen = [], set()
+            for t, path, kind, x in sorted(acts, key=lambda a: -a[0]):
+                name, root = self.project_of(path, roots)
+                if want and root.lower() != want.lower():
+                    continue
+                key = (path.lower(), kind if kind != "modified" else "m")
+                if key in seen:
+                    continue
+                seen.add(key)
+                if kind == "modified" and isinstance(x, tuple):
+                    dct = row_dict(x)
+                else:
+                    nm = os.path.basename(path.rstrip("\\")) or path
+                    ex = os.path.splitext(nm)[1][1:].lower()
+                    try:
+                        st = os.stat(path)
+                        size, isd = st.st_size, os.path.isdir(path)
+                    except OSError:
+                        size, isd = -1, False
+                    dct = row_dict((path, nm, "" if isd else ex, int(isd), -1 if isd else size, t, None, 0))
+                    dct["mtime"] = t
+                dct["wev"] = {"kind": kind, "t": t, "info": x if isinstance(x, str) else ""}
+                h = datetime.fromtimestamp(t).hour
+                dct["hdr"] = f"{h:02d}:00 – {h + 1:02d}:00" if single else f"{name}"
+                rows.append(dct)
+                if len(rows) >= 2500:
+                    break
+            if not single:
+                order = {x["root"].lower(): i for i, x in enumerate(out_proj)}
+                rows.sort(key=lambda r_: (order.get(self.project_of(r_["path"], roots)[1].lower(), 999), -(r_["mtime"] or 0)))
+            res["rows"] = self.attach_marks(rows)
+        return res
+
+    @staticmethod
+    def day_note(day, note):
+        con = db_connect()
+        try:
+            note = (note or "").strip()[:1000]
+            if note:
+                con.execute("INSERT OR REPLACE INTO daynotes(day, note) VALUES(?,?)", (day, note))
+            else:
+                con.execute("DELETE FROM daynotes WHERE day=?", (day,))
+            con.commit()
+        finally:
+            con.close()
+        return {"note": note}
+
+    def worklog_export(self, p):
+        """Secilen tarih araligi icin is gunlugu / puantaj (Excel'de acilir)."""
+        w = self.worklog(dict(p, rows=False))
+        roots = self._proj_roots()
+        d0 = datetime.strptime(p["from"], "%Y-%m-%d")
+        d1 = datetime.strptime(p.get("to") or p["from"], "%Y-%m-%d")
+        dst = unique_target(out_folder(), f"İş günlüğü {d0:%d.%m.%Y}" + (f"-{d1:%d.%m.%Y}" if d1 != d0 else "") + ".csv")
+        hm = lambda ts: datetime.fromtimestamp(ts).strftime("%H:%M") if ts else ""
+        dur = lambda m: f"{m // 60}:{m % 60:02d}"
+        with open(dst, "w", newline="", encoding="utf-8-sig") as f:
+            wr = csv.writer(f, delimiter=";")
+            wr.writerow(["Tarih", "Gün", "Proje / klasör", "Başlangıç", "Bitiş", "Tahmini süre (sa:dk)", "Dosya sayısı",
+                         "Örnek dosyalar", "Günün notu"])
+            TRG = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+            for day in w["days"]:
+                if not day["minutes"] and not day["note"]:
+                    continue
+                dw = self.worklog({"from": day["d"], "to": day["d"], "rows": True})
+                by = {}
+                for r in dw.get("rows") or []:
+                    name, root = self.project_of(r["path"], roots)
+                    by.setdefault(root.lower(), []).append(r["name"])
+                dt = datetime.strptime(day["d"], "%Y-%m-%d")
+                first = True
+                for pj in dw["projects"]:
+                    names = list(dict.fromkeys(by.get(pj["root"].lower(), [])))[:8]
+                    wr.writerow([dt.strftime("%d.%m.%Y"), TRG[dt.weekday()], pj["name"], hm(pj["first"]), hm(pj["last"]),
+                                 dur(pj["minutes"]), pj["files"], ", ".join(names), day["note"] if first else ""])
+                    first = False
+                if first:  # yalnizca not var
+                    wr.writerow([dt.strftime("%d.%m.%Y"), TRG[dt.weekday()], "", "", "", "", "", "", day["note"]])
+                wr.writerow([dt.strftime("%d.%m.%Y"), TRG[dt.weekday()], "GÜN TOPLAMI", hm(day["first"]), hm(day["last"]),
+                             dur(day["minutes"]), day["files"], "", ""])
+            wr.writerow([])
+            wr.writerow(["", "", "DÖNEM TOPLAMI", "", "", dur(w["total"]), "", "", ""])
+            wr.writerow([])
+            wr.writerow(["Not: Süreler, dosyaların açılma/değişme anlarından tahmin edilir (her etkinlik öncesi 10 dk); "
+                         "toplantı, telefon gibi bilgisayar dışı işler dahil değildir."])
+        self._touch([dst])
+        os.startfile(dst)
+        return {"path": dst}
+
     @staticmethod
     def export(rows):
         folder = os.path.join(HOME, "Downloads")
@@ -4260,6 +5412,8 @@ class Engine:
             locs.append({"key": "onedrive", "label": "OneDrive", "icon": "cloud"})
         for d in drives():
             locs.append({"key": d, "label": f"Disk {d[0]}:", "icon": "drive"})
+        for r_ in net_roots():
+            locs.append({"key": r_, "label": "Ağ: " + (os.path.basename(r_.rstrip("\\")) or r_), "icon": "cloud"})
         locs.append({"key": "bin", "label": "Geri Dönüşüm Kutusu", "icon": "bin"})
         return locs
 
@@ -4273,6 +5427,7 @@ def file_url(path):
 
 
 ENGINE = None
+ENGINE_READY = threading.Event()  # pencere hazirliktan once acilir; API istekleri hazir olana kadar bekler
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -4379,6 +5534,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
+        ENGINE_READY.wait(120)
         if u.path == "/api/bye" and self._host_ok() and (urllib.parse.parse_qs(u.query).get("t") or [""])[0] == TOKEN:
             ENGINE.bye = time.time()  # pencere kapaniyor
             return self._send(200, {})
@@ -4429,8 +5585,36 @@ class Handler(BaseHTTPRequestHandler):
                 out = e.open_map(data.get("lat"), data.get("lon"))
             elif route == "/api/trash":
                 out = e.trash(data.get("paths") or [])
+            elif route == "/api/worklog":
+                out = e.worklog(data)
+            elif route == "/api/daynote":
+                out = e.day_note(data.get("day"), data.get("note"))
+            elif route == "/api/worklogexport":
+                out = e.worklog_export(data)
+            elif route == "/api/history":
+                out = e.history(data.get("path"))
             elif route == "/api/remind":
-                out = e.remind(data.get("path"), data.get("due"), data.get("text"))
+                out = e.remind(data.get("path"), data.get("due"), data.get("text"), data.get("rep"))
+            elif route == "/api/remdone":
+                out = e.rem_done(data.get("path"))
+            elif route == "/api/settings":
+                out = e.settings_set(data) if data else e.settings_get()
+            elif route == "/api/exportdata":
+                out = e.export_data(data.get("ui"))
+            elif route == "/api/importdata":
+                out = e.import_data()
+            elif route == "/api/reread":
+                out = e.reread_documents()
+            elif route == "/api/clearthumbs":
+                out = e.clear_thumbs()
+            elif route == "/api/shortcut":
+                out = e.shortcut(data.get("kind"), bool(data.get("on")))
+            elif route == "/api/clearhist":
+                out = e.clear_history(data.get("what"))
+            elif route == "/api/update":
+                out = check_update(bool(data.get("force")))
+            elif route == "/api/openurl":
+                out = e.open_url(data.get("url"))
             elif route == "/api/mail":
                 out = e.mail_draft(data.get("paths") or [])
             elif route == "/api/print":
@@ -4491,6 +5675,7 @@ class Handler(BaseHTTPRequestHandler):
             import traceback
             traceback.print_exc()
             return self._send(500, {"error": str(ex)})
+        record_api_events(route, data, out)
         self._send(200, out)
 
 
@@ -4520,9 +5705,131 @@ def window_alive(profile):
         return True
 
 
+def alog(msg):
+    """Acilis adimlarini kaydeder (acilis.log): 'masaustunden acilmiyor' gibi sorunlarin teshisi icin."""
+    try:
+        p_ = os.path.join(APP_DIR, "acilis.log")
+        if os.path.exists(p_) and os.path.getsize(p_) > 300_000:
+            os.replace(p_, p_ + ".eski")
+        with open(p_, "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%d.%m %H:%M:%S.%f}"[:-3] + f" [{os.getpid()}] {msg}\n")
+    except Exception:
+        pass
+
+
+def _app_windows():
+    """Ekranda acik Neredeydi uygulama pencereleri (Edge/Chrome'un --app pencereleri, baslik 'Neredeydi')."""
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+    found = []
+    EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(h, _l):
+        try:
+            if not u32.IsWindowVisible(h):
+                return True
+            buf = ctypes.create_unicode_buffer(256)
+            u32.GetWindowTextW(h, buf, 256)
+            if not buf.value.startswith("Neredeydi"):
+                return True
+            cls = ctypes.create_unicode_buffer(64)
+            u32.GetClassNameW(h, cls, 64)
+            if cls.value != "Chrome_WidgetWin_1":
+                return True
+            pid = wintypes.DWORD()
+            u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            hp = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if hp:
+                nb = ctypes.create_unicode_buffer(520)
+                n = wintypes.DWORD(520)
+                k32.QueryFullProcessImageNameW(hp, 0, nb, ctypes.byref(n))
+                k32.CloseHandle(hp)
+                if os.path.basename(nb.value).lower() in ("msedge.exe", "chrome.exe"):
+                    found.append(h)
+        except Exception:
+            pass
+        return True
+    u32.EnumWindows(EnumProc(cb), 0)
+    return found
+
+
+def focus_app_window(wait=0.0, exclude=()):
+    """Acik bir Neredeydi penceresi varsa (kucultulmus/arkada olsa da) one getirir. Bulursa True."""
+    import ctypes
+    u32 = ctypes.windll.user32
+    end = time.time() + wait
+    while True:
+        hs = [h for h in _app_windows() if h not in exclude]
+        if hs:
+            h = hs[0]
+            try:
+                from ctypes import wintypes
+                k32 = ctypes.windll.kernel32
+                for fn in ("IsIconic", "ShowWindow", "SetForegroundWindow", "BringWindowToTop", "SwitchToThisWindow"):
+                    getattr(u32, fn).argtypes = [wintypes.HWND] + ([ctypes.c_int] if fn in ("ShowWindow", "SwitchToThisWindow") else [])
+                u32.GetForegroundWindow.restype = wintypes.HWND
+                u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
+                u32.AllowSetForegroundWindow(-1)
+                u32.ShowWindow(h, 9 if u32.IsIconic(h) else 5)  # SW_RESTORE / SW_SHOW
+                # Windows odak calmayi engeller. Yaygin cozum: ALT'a basip birak + o an ondeki pencerenin
+                # giris akisina gecici baglanip pencereyi one al.
+                u32.keybd_event(0x12, 0, 0, 0)
+                u32.keybd_event(0x12, 0, 2, 0)
+                fg = u32.GetForegroundWindow()
+                ft = u32.GetWindowThreadProcessId(fg, None) if fg else 0
+                me = k32.GetCurrentThreadId()
+                attached = bool(ft and ft != me and u32.AttachThreadInput(me, ft, True))
+                u32.BringWindowToTop(h)
+                u32.SetForegroundWindow(h)
+                if attached:
+                    u32.AttachThreadInput(me, ft, False)
+                if u32.GetForegroundWindow() != h:
+                    u32.SwitchToThisWindow(h, True)
+            except Exception:
+                pass
+            return True
+        if time.time() >= end:
+            return False
+        time.sleep(0.25)
+
+
+def close_stale_windows():
+    """Bir onceki (kapanmis/coken) calismadan kalan, artik calismayan Neredeydi pencerelerini kapatir;
+    kapanmalarini kisa bir sure bekler. Kapatilan pencerelerin listesini dondurur."""
+    import ctypes
+    stale = _app_windows()
+    for h in stale:
+        try:
+            ctypes.windll.user32.PostMessageW(h, 0x0010, 0, 0)  # WM_CLOSE
+        except Exception:
+            pass
+    end = time.time() + 3
+    while stale and time.time() < end and any(h in stale for h in _app_windows()):
+        time.sleep(0.1)
+    return set(stale)
+
+
+def show_app(url):
+    """Pencereyi goster: aciksa one getir, yoksa ac ve one getir."""
+    if focus_app_window():
+        alog("show_app: acik pencere one getirildi")
+        return
+    try:
+        import ctypes
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # acilacak Edge penceresi one gelebilsin
+    except Exception:
+        pass
+    pr = open_window(url)
+    alog(f"show_app: pencere acma komutu verildi (tarayici sureci {getattr(pr, 'pid', None)})")
+    ok = focus_app_window(wait=8)
+    alog(f"show_app: 8 sn icinde pencere {'bulundu ve one getirildi' if ok else 'BULUNAMADI'}")
+
+
 def open_window(url):
     """Uygulama penceresini acar (adres cubugu olmayan Edge/Chrome penceresi)."""
     br = find_browser()
+    alog(f"open_window: tarayici={br}")
     if not br:
         import webbrowser
         webbrowser.open(url)
@@ -4531,6 +5838,158 @@ def open_window(url):
     return subprocess.Popen([br, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
                              "--no-default-browser-check", "--disable-sync", "--disable-features=Translate,msEdgeSidebarV2",
                              "--window-size=1440,900", "--lang=tr"], creationflags=NO_WINDOW)
+
+
+# ---------------------------------------------------------------- sistem tepsisi (saatin yanindaki simge)
+class TrayIcon(threading.Thread):
+    """Windows'un kendi bildirim alani simgesi (ek kutuphane yok). Sol tik: ac; sag tik: menu.
+    notify() ile Windows bildirimi (balon) gosterir; bildirime tiklaninca da pencere acilir."""
+    WM_TRAY = 0x8000 + 1   # WM_APP + 1
+    WM_QUITTRAY = 0x8000 + 2
+
+    def __init__(self, on_open, on_rescan, on_quit):
+        super().__init__(daemon=True)
+        self.on_open, self.on_rescan, self.on_quit = on_open, on_rescan, on_quit
+        self.hwnd = None
+        self.failed = ""
+        self.ok = threading.Event()
+
+    def _nid(self, flags=0):
+        import ctypes
+        from ctypes import wintypes
+
+        class NOTIFYICONDATAW(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND), ("uID", wintypes.UINT),
+                        ("uFlags", wintypes.UINT), ("uCallbackMessage", wintypes.UINT), ("hIcon", wintypes.HICON),
+                        ("szTip", wintypes.WCHAR * 128), ("dwState", wintypes.DWORD), ("dwStateMask", wintypes.DWORD),
+                        ("szInfo", wintypes.WCHAR * 256), ("uVersion", wintypes.UINT),
+                        ("szInfoTitle", wintypes.WCHAR * 64), ("dwInfoFlags", wintypes.DWORD),
+                        ("guidItem", ctypes.c_byte * 16), ("hBalloonIcon", wintypes.HICON)]
+        n = NOTIFYICONDATAW()
+        n.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        n.hWnd, n.uID, n.uFlags = self.hwnd, 1, flags
+        return n
+
+    def run(self):
+        import ctypes
+        from ctypes import wintypes
+        u32, s32, k32 = ctypes.windll.user32, ctypes.windll.shell32, ctypes.windll.kernel32
+        LRESULT = ctypes.c_ssize_t
+        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        u32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u32.DefWindowProcW.restype = LRESULT
+        u32.CreateWindowExW.restype = wintypes.HWND
+        u32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
+                                        wintypes.HINSTANCE, wintypes.LPVOID]
+        u32.LoadImageW.restype = wintypes.HANDLE
+        u32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        u32.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                       wintypes.HWND, wintypes.LPVOID]
+        u32.CreatePopupMenu.restype = wintypes.HMENU
+        u32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+        u32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        s32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, wintypes.LPVOID]
+        s32.Shell_NotifyIconW.restype = wintypes.BOOL
+        k32.GetModuleHandleW.restype = wintypes.HMODULE  # 64 bit adres: kirpilirsa pencere rastgele olusmuyordu
+        k32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+        u32.RegisterClassExW.restype = wintypes.ATOM
+        u32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+        u32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+        u32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+        u32.LoadIconW.restype = wintypes.HICON
+        u32.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPVOID]
+        u32.DestroyMenu.argtypes = [wintypes.HMENU]
+        u32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        taskbar_created = u32.RegisterWindowMessageW("TaskbarCreated")
+
+        class WNDCLASSEXW(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.UINT), ("style", wintypes.UINT), ("lpfnWndProc", WNDPROC),
+                        ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE),
+                        ("hIcon", wintypes.HICON), ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
+                        ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR), ("hIconSm", wintypes.HICON)]
+
+        def add_icon():
+            n = self._nid(0x1 | 0x2 | 0x4)  # NIF_MESSAGE | NIF_ICON | NIF_TIP
+            n.uCallbackMessage, n.hIcon, n.szTip = self.WM_TRAY, self.hicon, "Neredeydi — açmak için tıklayın"
+            for _ in range(10):  # oturum acilisinda gorev cubugu henuz hazir olmayabilir
+                if s32.Shell_NotifyIconW(0, ctypes.byref(n)):  # NIM_ADD
+                    return True
+                time.sleep(1)
+            return False
+
+        def proc(hwnd, msg, wp, lp):
+            try:
+                if msg == self.WM_TRAY:
+                    ev = lp & 0xFFFF
+                    if ev in (0x202, 0x203, 0x405):  # sol tik birakma, cift tik, bildirime tiklama
+                        threading.Thread(target=self.on_open, daemon=True).start()
+                    elif ev == 0x205:  # sag tik
+                        m = u32.CreatePopupMenu()
+                        u32.AppendMenuW(m, 0, 1, "Neredeydi'yi aç")
+                        u32.AppendMenuW(m, 0, 2, "Bilgisayarı yeniden tara")
+                        u32.AppendMenuW(m, 0x800, 0, None)  # ayirici
+                        u32.AppendMenuW(m, 0, 3, "Çıkış (tamamen kapat)")
+                        pt = wintypes.POINT()
+                        u32.GetCursorPos(ctypes.byref(pt))
+                        u32.SetForegroundWindow(hwnd)
+                        cmd = u32.TrackPopupMenu(m, 0x100 | 0x80, pt.x, pt.y, 0, hwnd, None)  # RETURNCMD | NONOTIFY
+                        u32.PostMessageW(hwnd, 0, 0, 0)
+                        u32.DestroyMenu(m)
+                        fn = {1: self.on_open, 2: self.on_rescan, 3: self.on_quit}.get(cmd)
+                        if fn:
+                            threading.Thread(target=fn, daemon=True).start()
+                    return 0
+                if msg == taskbar_created:  # Gezgin yeniden basladi: simge kaybolmasin
+                    add_icon()
+                    return 0
+                if msg == self.WM_TRAY + 2:  # "Cikis" komutu (menu disindan da gonderilebilir)
+                    threading.Thread(target=self.on_quit, daemon=True).start()
+                    return 0
+                if msg == self.WM_QUITTRAY:
+                    s32.Shell_NotifyIconW(2, ctypes.byref(self._nid()))  # NIM_DELETE
+                    u32.PostQuitMessage(0)
+                    return 0
+            except Exception:
+                pass
+            return u32.DefWindowProcW(hwnd, msg, wp, lp)
+
+        self._proc = WNDPROC(proc)  # referans tutulmali, yoksa cop toplanir ve cokme olur
+        hinst = k32.GetModuleHandleW(None)
+        wc = WNDCLASSEXW()
+        wc.cbSize = ctypes.sizeof(WNDCLASSEXW)
+        wc.lpfnWndProc, wc.hInstance, wc.lpszClassName = self._proc, hinst, "NeredeydiTepsi"
+        u32.RegisterClassExW(ctypes.byref(wc))
+        self.hwnd = u32.CreateWindowExW(0, "NeredeydiTepsi", "Neredeydi", 0, 0, 0, 0, 0, None, None, hinst, None)
+        if not self.hwnd:
+            self.failed = f"tepsi penceresi olusturulamadi (hata {k32.GetLastError()})"
+            self.ok.set()
+            return
+        self.hicon = u32.LoadImageW(None, ICO_PATH, 1, 0, 0, 0x10 | 0x40) or u32.LoadIconW(None, ctypes.c_void_p(32512))
+        if not add_icon():
+            self.failed = f"tepsi simgesi eklenemedi (hata {k32.GetLastError()})"
+            self.ok.set()
+            return
+        self.ok.set()
+        msg = wintypes.MSG()
+        while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            u32.TranslateMessage(ctypes.byref(msg))
+            u32.DispatchMessageW(ctypes.byref(msg))
+
+    def notify(self, title, text):
+        """Windows bildirimi (sag altta). Pencere kapaliyken de gorunur."""
+        import ctypes
+        if not self.ok.wait(5):
+            return
+        n = self._nid(0x10)  # NIF_INFO
+        n.szInfoTitle, n.szInfo, n.dwInfoFlags = title[:63], text[:255], 0x1  # NIIF_INFO
+        ctypes.windll.shell32.Shell_NotifyIconW(1, ctypes.byref(n))  # NIM_MODIFY
+
+    def stop(self):
+        import ctypes
+        if self.hwnd:
+            ctypes.windll.user32.PostMessageW(self.hwnd, self.WM_QUITTRAY, 0, 0)
+            time.sleep(0.3)
 
 
 def setup_error_log():
@@ -4572,18 +6031,80 @@ def disable_power_throttling(handle=None):
 
 def already_running():
     """Uygulama zaten aciksa onun penceresini yeniden acar ve True dondurur."""
+    import ctypes
     try:
-        import ctypes
         k32 = ctypes.windll.kernel32
         name = "DosyaBulucu_" + hashlib.md5(APP_DIR.lower().encode()).hexdigest()[:12]
-        already_running._mutex = k32.CreateMutexW(None, False, name)
-        if k32.GetLastError() == 183:
-            try:
-                with open(PORT_FILE, encoding="utf-8") as f:
-                    info = json.load(f)
-                open_window(info["url"])
-            except (OSError, ValueError, KeyError):
-                pass
+        h = k32.CreateMutexW(None, False, name)
+        busy = k32.GetLastError() == 183  # hemen oku: sonraki islemler bu degeri degistirir
+        already_running._mutex = h
+        alog(f"baslatildi: {' '.join(__import__('sys').argv[1:]) or '(arguman yok)'} | kilit {'DOLU (uygulama acik)' if busy else 'bos (ilk ornek)'}")
+        if busy:
+            # Uygulama zaten acik, su an aciliyor ya da su an kapaniyor.
+            # Acik/aciliyorsa: adresi yazilana kadar bekle, sonra pencereyi ac (eskiden adres yoksa sessizce kapaniyordu).
+            # Kapaniyorsa: kilit serbest kalinca bu acilis normal sekilde devam etsin (eskiden hicbir pencere acilmiyordu).
+            end, t_start, poked = time.time() + 40, time.time(), False
+            u32 = ctypes.windll.user32
+            u32.FindWindowW.restype = ctypes.c_void_p
+            u32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+            while time.time() < end:
+                # Adres dosyasina ulasilamiyorsa (or. uygulama baska bir 'paket' ortaminda baslatilmis ve dosyalari
+                # Windows tarafindan baska yere yonlendirilmis) calisan ornegin simgesine "pencereni ac" mesaji gonder.
+                if not poked and time.time() - t_start > 1.5:
+                    tw = u32.FindWindowW("NeredeydiTepsi", None)
+                    if tw:
+                        poked = True
+                        try:
+                            u32.AllowSetForegroundWindow(-1)
+                        except Exception:
+                            pass
+                        u32.PostMessageW(tw, 0x8001, 0, 0x202)  # tepsi simgesine tiklama
+                        alog("adres dosyasi yok: calisan ornegin simgesine 'pencereni ac' mesaji gonderildi")
+                        if focus_app_window(wait=10):
+                            alog("simge uzerinden pencere acildi")
+                            return True
+                try:
+                    with open(PORT_FILE, encoding="utf-8") as f:
+                        info = json.load(f)
+                    # once acik ornegi uyandir (kapanmak uzereyse vazgecsin); cevap vermezse kapaniyordur
+                    import urllib.request as _ur
+                    base, tok = info["url"].split("/?t=")
+                    _ur.urlopen(_ur.Request(base + "/api/status", data=b"{}", headers={"X-Token": tok}), timeout=5)
+                    alog("acik ornek uyandirildi, pencere gosteriliyor")
+                    show_app(info["url"])
+                    return True
+                except Exception as ex:
+                    alog(f"acik ornege ulasilamadi: {type(ex).__name__}: {ex}")
+                k32.CloseHandle(h)
+                h = k32.CreateMutexW(None, False, name)
+                busy = k32.GetLastError() == 183
+                already_running._mutex = h
+                if not busy:
+                    return False  # eski surec kapandi: biz basliyoruz
+                if time.time() - t_start > 12:
+                    break
+                time.sleep(0.3)
+            # Hicbir yolla ulasilamadi: sessizce kapanma, kullaniciya sor
+            alog("calisan ornege ulasilamadi: kullaniciya soruluyor")
+            ans = u32.MessageBoxW(None, "Neredeydi arka planda açık görünüyor ama yanıt vermiyor.\n\n"
+                                        "Kapatıp yeniden açmamı ister misiniz?", "Neredeydi", 0x4 | 0x30 | 0x10000)
+            if ans == 6:  # Evet
+                me = os.getpid()
+                subprocess.run(["powershell", "-NoProfile", "-Command",
+                                "Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' or Name='python.exe' or "
+                                "Name='Neredeydi.exe'\" | Where-Object { ($_.CommandLine -like '*neredeydi*') -and "
+                                f"$_.ProcessId -ne {me} -and $_.CommandLine -notlike '*--icerik-tara*' }} | "
+                                "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"],
+                               capture_output=True, creationflags=NO_WINDOW, timeout=30)
+                alog("yanit vermeyen ornek kapatildi, yeniden baslatiliyor")
+                for _ in range(30):
+                    k32.CloseHandle(h)
+                    h = k32.CreateMutexW(None, False, name)
+                    busy = k32.GetLastError() == 183
+                    already_running._mutex = h
+                    if not busy:
+                        return False
+                    time.sleep(0.5)
             return True
     except Exception:
         pass
@@ -4631,14 +6152,19 @@ def main():
     if "--icerik-tara" in sys.argv:
         setup_error_log()
         disable_power_throttling()
-        db_init()
+        db_init(check=False)
         content_child()
         return
     setup_error_log()
     if already_running():
         return
+    try:
+        os.remove(PORT_FILE)  # onceki (duzgun kapanmamis) calismadan kalmissa: ikinci tiklama yanlis adrese gitmesin
+    except OSError:
+        pass
     disable_power_throttling()
-    ENGINE = Engine()
+    # Pencere hemen acilir; veritabani ve tarama hazirligi arka planda surer (istekler hazir olunca cevaplanir).
+    # Eskiden once hazirlik bitiyordu: pencere saniyelerce gelmiyor, "acilmadi" sanilip tekrar tiklaniyordu.
     # Sabit port: pencere ayarlari (sabitlenenler, kayitli aramalar, son aramalar) adrese bagli saklanir;
     # port her acilista degisirse bunlar kayboluyordu. Dolu ise siradakini, o da olmazsa rastgeleyi dene.
     class _Srv(ThreadingHTTPServer):
@@ -4659,10 +6185,27 @@ def main():
             continue
     srv.daemon_threads = True
     url = f"http://127.0.0.1:{srv.server_address[1]}/?t={TOKEN}"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    tray_start = "--tepside" in sys.argv and load_settings().get("tray_on", True)
+    win = None
+    if not os.environ.get("DOSYABULUCU_NOWINDOW"):
+        stale = set()
+        try:
+            stale = close_stale_windows()  # onceki calismadan kalan "baglanti yok" pencereleri
+        except Exception:
+            pass
+        if not tray_start:
+            try:
+                import ctypes
+                ctypes.windll.user32.AllowSetForegroundWindow(-1)
+            except Exception:
+                pass
+            win = open_window(url)
+            threading.Thread(target=focus_app_window, args=(10, stale), daemon=True).start()
     with open(PORT_FILE, "w", encoding="utf-8") as f:
         json.dump({"url": url, "pid": os.getpid()}, f)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    win = None if os.environ.get("DOSYABULUCU_NOWINDOW") else open_window(url)
+    ENGINE = Engine()
+    ENGINE_READY.set()
 
     # Uygulamayi YALNIZCA pencere gercekten kapandiginda kapat.
     # (Eskiden "15 dk haber yoksa kapan" kurali vardi; bilgisayar uykudan uyaninca ya da pencere
@@ -4670,23 +6213,87 @@ def main():
     profile = os.path.join(APP_DIR, "pencere")
     started = time.time()
     gone = 0
+    st = {"win": win, "hidden": win is None and tray_start, "quit": False}
+    tray = None
+
+    def reopen():
+        alog("tepsiden ac istendi")
+        if focus_app_window():
+            st.update(hidden=False)
+            return
+        try:
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        except Exception:
+            pass
+        st.update(win=open_window(url), hidden=False)
+        focus_app_window(wait=8)
+        nonlocal_started[0] = time.time()
+    nonlocal_started = [started]
+    if load_settings().get("tray_on", True) and (not os.environ.get("DOSYABULUCU_NOWINDOW") or os.environ.get("DOSYABULUCU_TRAYTEST")):
+        try:
+            tray = TrayIcon(reopen, ENGINE.start_index, lambda: st.update(quit=True))
+            tray.start()
+            if not tray.ok.wait(15) or tray.failed:
+                print("tepsi kullanilamiyor:", tray.failed or "zaman asimi", file=sys.stderr)
+                tray = None  # simge yoksa pencere kapaninca uygulama da kapansin (gorunmez kalmasin)
+        except Exception:
+            tray = None
+    notified, last_rem = set(), 0
     while True:
-        time.sleep(2)
-        if ENGINE.bye and time.time() - ENGINE.bye > 6:
-            break  # pencere kapatildi (sayfa yenileme degil: yenilemede hemen yeni istek gelir)
-        if win is None:
-            continue  # pencere varsayilan tarayicida acildi: yalnizca kapanma bildirimine guvenilir
-        if time.time() - started < 30:
+        time.sleep(1)
+        if st["quit"]:
+            break
+        now = time.time()
+        if tray and now - last_rem > 60:  # zamani gelen hatirlatmalar: pencere kapali olsa da Windows bildirimi
+            last_rem = now
+            try:
+                c_ = db_connect()
+                due = c_.execute("SELECT path, due, text FROM reminders WHERE due <= ?", (now,)).fetchall()
+                c_.close()
+                for pth, dv, tx in due:
+                    if (pth, dv) not in notified:
+                        notified.add((pth, dv))
+                        if now - dv < 7 * 86400:
+                            tray.notify("⏰ Hatırlatma", os.path.basename(pth) + (f" — {tx}" if tx else ""))
+            except sqlite3.Error:
+                pass
+        closed = bool(ENGINE.bye and now - ENGINE.bye > 6)  # pencere kapatildi (sayfa yenileme degil)
+        if not closed and st["win"] is not None and not st["hidden"] and now - nonlocal_started[0] > 30:
+            gone = 0 if window_alive(profile) else gone + 1
+            closed = gone >= 3  # uygulama penceresinin tarayicisi tamamen kapanmis (cokme vb.)
+        if not closed:
             continue
-        gone = 0 if window_alive(profile) else gone + 1
-        if gone >= 3:
-            break  # uygulama penceresinin tarayicisi tamamen kapanmis (cokme vb.)
-    ENGINE.shutdown()
+        if tray and load_settings().get("tray_on", True):
+            ENGINE.bye, gone = 0, 0
+            st.update(win=None, hidden=True)
+            s_ = load_settings()
+            if not s_.get("tray_hint_shown"):
+                s_["tray_hint_shown"] = True
+                save_settings(s_)
+                tray.notify("Neredeydi arka planda çalışıyor",
+                            "Yeni dosyaları ve hatırlatmaları izlemeye devam ediyor. Açmak için saatin yanındaki simgeye "
+                            "tıklayın; kapatmak için simgeye sağ tıklayıp Çıkış deyin.")
+            continue
+        break
     try:
-        os.remove(PORT_FILE)
+        os.remove(PORT_FILE)  # once adres: bu andan sonraki tiklamalar yeni ornek baslatsin
     except OSError:
         pass
+    if tray:
+        tray.stop()
+    ENGINE.shutdown()
+    mark_clean_exit()
     srv.shutdown()
+    # Arka plandaki is parcaciklarini (zamanlayici, canli takip...) beklemeden hemen kapan: yoksa surec bir sure
+    # daha yasayip kilidi tutuyordu ve o arada cift tiklanirsa pencere acilmiyordu.
+    try:
+        logging.shutdown()
+        sys.stdout and sys.stdout.flush()
+        sys.stderr and sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(0)
 
 
 if __name__ == "__main__":

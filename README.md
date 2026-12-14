@@ -41,7 +41,8 @@
 | `klasör:muhasebe` | Klasör adına göre süzme |
 
 - **Canlı takip:** Yeni indirilen ya da kaydedilen dosyalar birkaç saniyede aranabilir olur.
-- **Kayıtlı aramalar, sık açılanlar, son açılanlar, zaman tüneli.**
+- **Kayıtlı aramalar, sık açılanlar, son açılanlar.**
+- **Ağ ve sunucu klasörleri:** Ortak klasörleri (ör. `\\sunucu\muhasebe`) Ayarlar'dan ekleyip arayabilirsiniz.
 
 ### Dosyalarla iş görme
 - **Belge karşılaştırma:** İki belge (ya da bir belgenin iki sürümü) arasında eklenen, silinen ve değişen yazıyı gösterir.
@@ -52,6 +53,11 @@
 - **E-postayla gönderme:** Seçili dosyalar ekli bir Outlook taslağı açar.
 - **Yazdırma.**
 - **Metni kopyalama:** Belgenin ya da resimdeki yazının tamamını panoya alır.
+
+### Ofis çalışanları için
+- **Belge türleri:** Fatura, teklif, sipariş, sözleşme, bordro, CV, dekont gibi belgeleri içeriğine bakarak tanır ve gruplar.
+- **KVKK taraması:** TC kimlik numarası, IBAN ya da kart numarası içeren dosyaları risk düzeyine göre listeler. Sonuçlar yol göstericidir, hukuki denetim yerine geçmez.
+- **Zaman tüneli:** Gün, hafta ve ay olarak hangi projede ne kadar çalıştığınızı dosya hareketlerinden tahmin eder; Excel'de açılan iş günlüğü raporu verir.
 
 ### Düzen ve temizlik
 - **Kopya dosyalar ve benzer fotoğraflar:** Aynı karenin küçültülmüş ya da yeniden kaydedilmiş kopyalarını ve seri çekimleri bulur.
@@ -66,8 +72,15 @@
 - **Nereden indirdim?:** Dosyanın indirildiği siteyi gösterir.
 - **Klasör karşılaştırma ve yedek tamamlama:** Yedekte eksik olan dosyaları gösterir ve tek tıkla kopyalar.
 
+- **Dosya geçmişi:** Adı değişen, taşınan ya da değiştirilen dosyada son işlemi adının altında gösterir.
+
 ### Kişisel düzen
 - Yıldız, etiket, **dosyaya not** ve **hatırlatma** ("Bu faturayı Pazartesi hatırlat").
+
+### Ayarlar
+- Saatin yanında simge olarak çalışma, Windows açılınca başlatma.
+- Taranacak diskler, taranma sıklığı ve taranmayacak klasörler.
+- Açık ve koyu tema, yazı boyutu, liste sıklığı.
 
 ### Güvenlik
 - Silme işlemleri Geri Dönüşüm Kutusu'na gider; hiçbir dosya kalıcı olarak silinmez.
@@ -80,7 +93,7 @@
 
 - Dosya listesi, belge içerikleri, notlar ve hatırlatmalar yalnızca `%LOCALAPPDATA%\DosyaBulucu` klasöründe saklanır.
 - Uygulama yalnızca bilgisayarın içinden (`127.0.0.1`) erişilebilen, her açılışta rastgele bir anahtarla korunan yerel bir sunucu kullanır.
-- İnternete yalnızca siz bir fotoğrafın konumunu "Haritada göster" ile açtığınızda çıkılır.
+- İnternete yalnızca iki durumda çıkılır: bir fotoğrafın konumunu "Haritada göster" ile açtığınızda ve güncelleme denetimini kullandığınızda. Güncelleme denetimi GitHub'daki sürüm numarasına bakar, dosyalarınızla ilgili hiçbir bilgi göndermez; otomatik denetimi Ayarlar'dan siz açarsınız.
 
 ---
 
