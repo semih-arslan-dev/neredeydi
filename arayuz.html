@@ -9,6 +9,7 @@
 (function(){ const t = localStorage.getItem("nd_theme") || "auto";
   const dark = t==="dark" || (t==="auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  if(localStorage.getItem("nd_palette")==="classic") document.documentElement.dataset.palette = "classic";
   const z = {small:0.9, normal:1, large:1.12, xlarge:1.25}[localStorage.getItem("nd_font")||"normal"] || 1;
   document.documentElement.style.setProperty("--z", z);
   addEventListener("DOMContentLoaded", () => { document.body.style.zoom = z; if(localStorage.getItem("nd_density")==="compact") document.body.classList.add("compact"); }); })();
@@ -426,7 +427,281 @@ body.compact .row .sub{font-size:12px}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:var(--line);border-radius:10px;border:2px solid var(--panel)}
 ::-webkit-scrollbar-track{background:transparent}
+/* fatura kontrolu ve mutabakat */
+.body.reconmode{grid-template-columns:1fr}
+.body.reconmode .pvcard,.body.reconmode #list,.body.reconmode #empty{display:none !important}
+.body.reconmode #extra{flex:1;overflow:auto;border-bottom:0;padding:16px 18px}
+.rc{max-width:1250px}
+.rchead{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.rchead>svg{width:34px;height:34px;color:var(--accent);flex:none}
+.rchead b{display:block;font-size:16px;margin-bottom:2px}.rchead span{font-size:12.5px;color:var(--muted)}
+.rcfiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rcbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;min-width:0;background:var(--panel)}
+.rcbox>b{font-size:13.5px}.rcbox>b small{font-weight:400;color:var(--muted)}
+.rcbox.empty{position:static;align-items:flex-start;justify-content:flex-start;text-align:left;border-style:dashed;cursor:pointer;color:var(--muted);font-size:12.5px}
+.rcbox.empty:hover{border-color:var(--accent);background:var(--accent-soft)}
+.rcadd{display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-weight:600}
+.rcadd svg,.rcfile svg{width:17px;height:17px;flex:none}
+.rcbox.bad{border-color:var(--danger)}
+.rcfile{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rcfile small{font-weight:400;color:var(--muted)}
+.rcerr{color:var(--danger);font-size:12.5px}
+.rcchips{display:flex;flex-wrap:wrap;gap:5px}
+.rcchip{font-size:11.5px;border-radius:7px;background:var(--bg);padding:2px 7px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcchip i{font-style:normal;color:var(--muted);margin-right:4px}
+.rcmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px;background:var(--bg);border-radius:9px;padding:8px 10px}
+.rcmap label,.rcsheet{display:flex;flex-direction:column;font-size:11.5px;color:var(--muted);gap:2px}
+.rcsheet{flex-direction:row;align-items:center;gap:6px}
+.rcmap select,.rcmap input,.rcsheet select,.rcgo select{border:1px solid var(--line);border-radius:7px;padding:3px 5px;background:var(--panel);color:var(--text);font-size:12.5px;min-width:0}
+.rcbtns{display:flex;flex-wrap:wrap;gap:6px}.rcbtns .btn{padding:4px 10px;font-size:12.5px}
+.rcgo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:12px 0}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);cursor:pointer}
+.rcempty{color:var(--muted);font-size:13px;padding:18px 4px}
+.rcsum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+.rcsum>div{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--panel);min-width:0}
+.rcsum span{display:block;font-size:12px;color:var(--muted)}.rcsum b{display:block;font-size:22px;margin:2px 0}
+.rcsum small{display:block;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcsum .f{border-color:var(--danger);background:var(--danger-soft)}.rcsum .f b{color:var(--danger)}
+.rcsum.ok .f{border-color:#1a7f37;background:#e7f6ec}.rcsum.ok .f b{color:#1a7f37}
+[data-theme="dark"] .rcsum.ok .f{background:#173d26}[data-theme="dark"] .rcsum.ok .f b{color:#7ee2a0}
+.rctabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.rctabs button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:12.5px}
+.rctabs button span{font-weight:700;margin-left:2px}.rctabs button small{display:block;font-size:11px;color:var(--muted)}
+.rctabs button.warn span{color:var(--danger)}
+.rctabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}.rctabs button.on span,.rctabs button.on small{color:#fff}
+[data-theme="dark"] .rctabs button.on,[data-theme="dark"] .rctabs button.on span,[data-theme="dark"] .rctabs button.on small{color:#1e1238}
+.rctw{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:56vh}
+.rct{border-collapse:collapse;width:100%;font-size:12.5px}
+.rct th{position:sticky;top:0;background:var(--accent-soft);color:var(--text);text-align:left;font-weight:600;padding:6px 9px;white-space:nowrap}
+.rct td{padding:5px 9px;border-top:1px solid var(--line);white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.rct .num{text-align:right;font-variant-numeric:tabular-nums}
+.rct tr:hover td{background:var(--hover)}
+.rcwhy{color:var(--danger);white-space:normal}
+.rcrecent{display:flex;flex-direction:column;gap:4px;max-height:46vh;overflow:auto}
+.rcrecent button{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:9px;padding:7px 10px;cursor:pointer;text-align:left}
+.rcrecent button:hover{border-color:var(--accent);background:var(--accent-soft)}
+.rcrecent svg{width:18px;height:18px;color:#1d7044;flex:none}.rcrecent span{display:flex;flex-direction:column;min-width:0}
+.rcrecent small{color:var(--muted);font-size:11.5px}
+@media (max-width:1000px){.rcfiles,.rcsum{grid-template-columns:1fr}}
+/* firma dosyasi */
+.fm{padding:2px 0}
+.fmtop{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--panel)}
+.fmtop svg{width:17px;height:17px;color:var(--muted)}
+.fmtop input{flex:1;border:0;outline:0;background:none;color:var(--text);font-size:14px}
+.fmtop:focus-within{border-color:var(--accent)}
+#fmList{max-height:42vh;overflow:auto;margin-top:8px}
+.fmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:7px}
+.fmcard{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:10px;padding:8px 10px;cursor:pointer;min-width:0}
+.fmcard:hover{border-color:var(--accent);background:var(--accent-soft)}
+.fmcard b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmcard span,.fmcard small{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmown{margin-top:8px}.fmown .pjmore{text-align:left}
+.fmhead{display:flex;align-items:center;gap:12px}
+.fmname{display:flex;gap:10px;align-items:center;min-width:0}
+.fmname svg{width:30px;height:30px;color:var(--accent);flex:none}
+.fmname b{display:block;font-size:16px}.fmname span{font-size:12.5px;color:var(--muted)}.fmname small{display:block;font-size:11.5px;color:var(--faint)}
+.fm .dtchips{padding:10px 0 2px}
+/* vadeler ve sureler */
+.du{padding:2px 0}
+.dusum{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.dusum>div{border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:var(--panel)}
+.dusum b{display:block;font-size:20px}.dusum span{font-size:11.5px;color:var(--muted)}
+.dusum .bad{border-color:var(--danger);background:var(--danger-soft)}.dusum .bad b{color:var(--danger)}
+.dusum .warn{border-color:#d97706;background:#fff7e6}.dusum .warn b{color:#b45309}
+[data-theme="dark"] .dusum .warn{background:#4a3a1a}[data-theme="dark"] .dusum .warn b{color:#fbbf24}
+.du .dtchips{padding:10px 0 2px}
+.pvdue{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.pvdue.late b{color:var(--danger)}.pvdue.soon b{color:#b45309}
+[data-theme="dark"] .pvdue.soon b{color:#fbbf24}
+.pvdue small{color:var(--muted)}.pvdue .tagadd{padding:1px 8px}
+/* ---------- profesyonel gorunum: gruplu menu, sade kartlar */
+#quick{gap:0}
+.navg{margin-bottom:4px}
+.navh{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;cursor:pointer;
+  padding:10px 10px 5px;font-size:10.5px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--faint);border-radius:6px}
+.navh:hover{color:var(--muted)}
+.navh svg{width:14px;height:14px;transition:transform .18s;opacity:.8}
+.navg.closed .navh svg{transform:rotate(-90deg)}
+.navg.closed .navi{display:none}
+.navg.closed.has-on .navh{color:var(--accent)}
+.navi{display:flex;flex-direction:column;gap:1px}
+.nav button{padding:7px 10px;font-size:13.5px;position:relative}
+.nav button.on:before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:3px;background:var(--accent)}
+.chip.zero{display:none}
+.pill.info{background:var(--accent-soft);color:var(--accent)}
+.pill.warn{background:#fff4e0;color:#a15c00}
+[data-theme="dark"] .pill.warn{background:#4a3a1a;color:#fbbf24}
+.card{border-color:color-mix(in srgb, var(--line) 75%, transparent);box-shadow:0 1px 2px rgba(40,20,80,.05),0 8px 24px rgba(40,20,80,.06)}
+[data-theme="dark"] .card{box-shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25)}
+.row{transition:background .12s,border-color .12s}
+.btn{transition:background .12s,border-color .12s,color .12s}
+.btn:focus-visible,.chip:focus-visible,.nav button:focus-visible,.navh:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb, var(--muted) 28%, transparent);border-radius:10px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb, var(--muted) 45%, transparent);background-clip:padding-box;border:2px solid transparent}
+.idx{box-shadow:0 1px 2px rgba(40,20,80,.04)}
+/* ================= "Sade" gorunum (varsayilan): notr zemin, mor yalnizca vurgu. Eski mor gorunum: data-palette="classic" */
+:root:not([data-palette="classic"]){
+  --bg:#f4f4f8; --panel:#ffffff; --side:#ffffff; --text:#1d1a2b; --muted:#615e74; --faint:#9a97ab;
+  --line:#e5e4ec; --hover:#f4f3f8; --sel:#f0eafe; --sel-line:#cdbaf6; --accent:#6d3fe0; --accent-2:#5b2fc9;
+  --accent-soft:#f1ecfd; --danger:#c4320a; --danger-soft:#fff2ee; --hit:#fde68a;
+  --shadow:0 1px 2px rgba(20,16,40,.04),0 4px 14px rgba(20,16,40,.05)}
+:root:not([data-palette="classic"])[data-theme="dark"]{
+  --bg:#141319; --panel:#1d1c24; --side:#18171e; --text:#ecebf2; --muted:#a8a6b6; --faint:#75738a;
+  --line:#2c2a36; --hover:#26242f; --sel:#2f2847; --sel-line:#5d4aa3; --accent:#a78bfa; --accent-2:#c4b0fc;
+  --accent-soft:#2a2440; --danger:#ff8a6b; --danger-soft:#3a2224; --hit:#6b5313;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 4px 14px rgba(0,0,0,.25)}
+:root:not([data-palette="classic"]) .side{border-right:1px solid var(--line);padding:16px 10px 10px}
+:root:not([data-palette="classic"]) .brand{padding:2px 10px 14px;border-bottom:1px solid var(--line);margin:0 -10px 6px;padding-left:20px}
+:root:not([data-palette="classic"]) .brand b{font-size:16px;font-weight:700}
+:root:not([data-palette="classic"]) .brand img{width:26px;height:26px}
+:root:not([data-palette="classic"]) .nav button{padding:6px 10px;font-size:13.5px;border-radius:7px}
+:root:not([data-palette="classic"]) .nav button.on{background:var(--accent-soft)}
+:root:not([data-palette="classic"]) .main{padding:14px 18px 12px;gap:10px}
+:root:not([data-palette="classic"]) .search{height:46px;border-width:1px;border-radius:11px;padding:0 6px 0 14px;box-shadow:0 1px 2px rgba(20,16,40,.04)}
+:root:not([data-palette="classic"]) .search:focus-within{box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent)}
+:root:not([data-palette="classic"]) .search input{font-size:15.5px}
+:root:not([data-palette="classic"]) .search svg{width:18px;height:18px}
+:root:not([data-palette="classic"]) .seg{background:var(--hover);border-radius:8px}
+:root:not([data-palette="classic"]) .seg button{padding:5px 11px;font-size:12.5px;border-radius:6px}
+:root:not([data-palette="classic"]) .chip{padding:4px 11px;font-size:12.5px;border-radius:7px;background:var(--panel)}
+:root:not([data-palette="classic"]) .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+:root:not([data-palette="classic"]) .chip .dot{width:8px;height:8px;border-radius:50%}
+:root:not([data-palette="classic"]) .btn{padding:6px 11px;border-radius:8px;font-size:12.5px;font-weight:600;box-shadow:0 1px 1px rgba(20,16,40,.03)}
+:root:not([data-palette="classic"]) .tools select,:root:not([data-palette="classic"]) .sel select{border-radius:8px;font-size:12.5px}
+:root:not([data-palette="classic"]) .card{border-radius:12px;border:1px solid var(--line);box-shadow:0 1px 2px rgba(20,16,40,.04)}
+:root:not([data-palette="classic"]) .row{padding:6px 10px;border-radius:8px;gap:12px}
+:root:not([data-palette="classic"]) .row .nm{font-size:13.5px}
+:root:not([data-palette="classic"]) .row .sub{font-size:12px}
+:root:not([data-palette="classic"]) .row .mt{font-size:12px}
+:root:not([data-palette="classic"]) .row.sel{background:var(--sel);border-color:transparent;box-shadow:inset 3px 0 0 var(--accent)}
+:root:not([data-palette="classic"]) .badge{width:32px;height:32px;border-radius:8px;font-size:9.5px}
+:root:not([data-palette="classic"]) .grph{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--faint)}
+:root:not([data-palette="classic"]) .grph b{color:var(--muted)}
+:root:not([data-palette="classic"]) .idx{border-radius:10px;background:var(--bg);border-color:transparent}
+:root:not([data-palette="classic"]) .pv h3,:root:not([data-palette="classic"]) .pvh h3{font-size:16px}
+:root:not([data-palette="classic"]) .tag{border-radius:6px}
+:root:not([data-palette="classic"]) .pill{border-radius:6px}
+:root:not([data-palette="classic"]) .rcsum>div,:root:not([data-palette="classic"]) .dusum>div,:root:not([data-palette="classic"]) .rcbox{border-radius:10px}
+/* ================= koyu menulu panel (Sade gorunumde) */
+:root:not([data-palette="classic"]) .side{background:#1c1830;border-right:0;color:#e9e6f5}
+:root:not([data-palette="classic"])[data-theme="dark"] .side{background:#100e18}
+:root:not([data-palette="classic"]) .brand{border-bottom-color:rgba(255,255,255,.08)}
+:root:not([data-palette="classic"]) .brand b{color:#fff}
+:root:not([data-palette="classic"]) .side .nav button{color:#cfc9e4}
+:root:not([data-palette="classic"]) .side .nav button svg{color:#8f88ad}
+:root:not([data-palette="classic"]) .side .nav button:hover{background:rgba(255,255,255,.07);color:#fff}
+:root:not([data-palette="classic"]) .side .nav button.on{background:rgba(167,139,250,.20);color:#fff}
+:root:not([data-palette="classic"]) .side .nav button.on svg{color:#c4b5fd}
+:root:not([data-palette="classic"]) .side .nav button.on:before{background:#a78bfa}
+:root:not([data-palette="classic"]) #quick .navh,:root:not([data-palette="classic"]) .side h4{color:#7f7899}
+:root:not([data-palette="classic"]) #quick .navh:hover{color:#cfc9e4}
+:root:not([data-palette="classic"]) #quick .navg.closed.has-on .navh{color:#c4b5fd}
+:root:not([data-palette="classic"]) .side .idx{background:rgba(255,255,255,.06);color:#aaa3c4;border:0}
+:root:not([data-palette="classic"]) .side .idx .t{color:#fff}
+:root:not([data-palette="classic"]) .side .idx .t button{color:#c4b5fd}
+:root:not([data-palette="classic"]) .side .bar{background:rgba(255,255,255,.12)}
+:root:not([data-palette="classic"]) .side ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);background-clip:padding-box;border:2px solid transparent}
+.tips{grid-template-columns:repeat(4,minmax(150px,1fr));max-width:900px;width:100%}
+.tip b em{font-style:normal;margin-left:auto;font-size:11px;font-weight:700;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 8px}
+.tip.hot b em{background:var(--danger);color:#fff}
+:root:not([data-palette="classic"]) .tip{background:var(--panel);border-radius:10px;box-shadow:0 1px 2px rgba(20,16,40,.04)}
+:root:not([data-palette="classic"]) .tip:hover{border-color:var(--accent);background:var(--accent-soft)}
+@media (max-width:1250px){.tips{grid-template-columns:repeat(2,minmax(150px,1fr))}}
+/* e-posta ekleri */
+.ml{padding:2px 0}
+.mlintro{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel)}
+.mlintro>svg{width:30px;height:30px;color:var(--accent);flex:none}
+.mlintro b{display:block;font-size:15px;margin-bottom:3px}.mlintro span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px}
+.mlintro .mlhint{color:var(--faint);font-size:12px}
+.mlgo{display:flex;gap:8px;align-items:center;margin-left:auto;flex:none}
+.ml select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px}
+.mlbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mlbar>svg{width:22px;height:22px;color:var(--accent)}
+.mlst{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mlst>b{color:var(--text);font-size:14px}
+.mlrun{display:inline-flex;align-items:center;gap:5px;color:var(--accent) !important;font-size:12.5px !important}
+.mlrun svg{width:14px;height:14px;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.mlsub{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}.mlsub .dtchips{padding:0}
+/* telefona gonder */
+.ph{display:flex;gap:18px;align-items:flex-start}
+.phqr{flex:none;background:#fff;border-radius:12px;padding:6px;border:1px solid var(--line)}
+.phqr svg{display:block;width:250px;height:250px;stroke:none;stroke-width:0}
+.phqr svg *{stroke:none}
+.phinfo{min-width:0;font-size:13px}
+.phinfo ol{margin:0 0 10px;padding-left:18px}.phinfo li{margin-bottom:4px}
+.phwarn{display:flex;gap:8px;background:#fff4e0;color:#7a4500;border-radius:9px;padding:8px 10px;margin-bottom:10px;font-size:12.5px}
+[data-theme="dark"] .phwarn{background:#4a3a1a;color:#fbd38d}
+.phfiles{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:9px;margin-bottom:8px}
+.phfiles div{display:flex;gap:8px;align-items:center;padding:6px 10px;border-top:1px solid var(--line);font-size:12.5px}
+.phfiles div:first-child{border-top:0}
+.phfiles span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.phfiles small{color:var(--muted)}
+.phfiles b{color:#1a7f37;font-size:12px;white-space:nowrap}
+.phurl{font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.phhelp{display:block;color:var(--faint);font-size:11.5px;line-height:1.4}
+/* takvim */
+.callist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+.callist>div{display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid var(--line)}.callist>div:first-child{border-top:0}
+.callist label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer}.callist label span{min-width:0}
+.callist b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.callist small,.calpriv small{color:var(--muted);font-size:12px}
+.callist input[type=date],.callist input[type=time]{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit;font-size:13px;background:var(--panel);color:var(--text);color-scheme:light}
+[data-theme="dark"] .callist input[type=date],[data-theme="dark"] .callist input[type=time]{color-scheme:dark}
+.callist>div.off>*:not(label){opacity:.45}.caltt{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;font-size:13px;background:var(--panel);color:var(--text);flex:1;min-width:120px}
+.caltm{display:flex;align-items:center;gap:4px;flex:none}.caltm small{width:48px}
+.caltm button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:17px;padding:0 4px;line-height:1}.caltm button:hover{color:var(--danger)}
+.calpriv{display:flex;gap:8px;align-items:center;font-size:13px;margin:0 2px 10px;cursor:pointer}
+.btn.calon{color:#1a7f37;border-color:#1a7f37}.btn.calchg,.tag.calt.chg{color:var(--danger);border-color:var(--danger)}
+[data-theme="dark"] .btn.calon{color:#6fdd8b;border-color:#6fdd8b}
+/* erken uyari */
+.rd{padding:2px 0}.rdsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.rdsum button{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel);color:var(--text);cursor:pointer;text-align:left;min-width:0}
+.rdsum button:disabled{opacity:.5;cursor:default}.rdsum button b{font-size:19px}.rdsum button span{font-size:12px;color:var(--muted);line-height:1.2}
+.rdsum .warn{border-color:#d97706}.rdsum .warn svg,.rdsum .warn b{color:#b45309}.rdsum .bad{border-color:var(--danger);background:var(--danger-soft)}.rdsum .bad svg,.rdsum .bad b{color:var(--danger)}
+.rdsum .on{box-shadow:0 0 0 2px var(--accent)}[data-theme="dark"] .rdsum .warn svg,[data-theme="dark"] .rdsum .warn b{color:#fbbf24}
+.rdcard{border:1px solid #d97706;background:#fff8ec;border-radius:10px;padding:11px 13px;margin:10px 0;font-size:13px}
+.rdcard.bad{border-color:var(--danger);background:var(--danger-soft)}[data-theme="dark"] .rdcard:not(.bad){background:#35290f}
+.rdcard>b{display:flex;gap:7px;align-items:center;margin-bottom:4px}.rdcard p{margin:0 0 9px;line-height:1.45}
+.rdf{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-top:1px solid color-mix(in srgb,var(--text) 12%,transparent)}
+.rdf small{color:var(--muted);flex:none;font-size:11.5px}.rdf small:first-child{width:112px}.rdf a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent)}
+.rdact{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.main.prmode>#sbox,.main.prmode>#types,.main.prmode>.tools,.main.prmode>.smart{display:none !important}
+.pr{max-width:880px;margin:0 auto;padding:14px 6px 40px;font-size:15px}.pr h2{margin:0;font-size:26px;line-height:1.25}.pr .lead{color:var(--muted);font-size:15px;margin:6px 0 0}
+.prs{position:relative;margin:16px 0 4px}.prs svg{position:absolute;left:16px;top:50%;width:20px;height:20px;margin-top:-10px;color:var(--muted)}
+.prs input{width:100%;box-sizing:border-box;font-size:18px;padding:15px 16px 15px 48px;border:2px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text)}.prs input:focus{outline:0;border-color:var(--accent)}
+.pr h4{margin:28px 0 10px;font-size:16px}.pr h4 i{font-style:normal;font-weight:500;color:var(--muted);margin-left:4px}
+.prcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.prcard{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);padding:16px 18px;cursor:pointer;font:inherit}
+.prcard:hover,.prrow:hover{background:color-mix(in srgb,var(--accent) 6%,var(--panel))}.prcard b{font-size:16px}.prcard .big{font-size:25px;font-weight:700;margin:4px 0}.pr small{color:var(--muted);font-size:13px;font-weight:400}
+.prcard .tag{font-weight:700;font-size:14px;border-radius:7px;padding:3px 9px;margin-bottom:5px}.prcard.up .tag{background:var(--danger-soft);color:var(--danger)}.prcard.dn .tag{background:#dcfce7;color:#166534}[data-theme="dark"] .prcard.dn .tag{background:#14331f;color:#86efac}
+.prlist{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);margin-bottom:12px}
+.prrow,.prbuy{display:flex;align-items:center;gap:16px;width:100%;box-sizing:border-box;padding:12px 18px;border:0;border-top:1px solid color-mix(in srgb,var(--text) 8%,transparent);background:none;color:var(--text);font:inherit;text-align:left}.prrow{cursor:pointer}.prlist>:first-child{border-top:0}
+.prrow .a,.prbuy .a{flex:1;min-width:0}.prrow .a b,.prbuy .a b{display:block;font-size:15px;font-weight:600}.prrow .p,.prbuy .p{font-size:17px;font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.prrow .p small.nl{display:block}
+.prhd{display:flex;justify-content:space-between;gap:12px;padding:11px 18px;background:color-mix(in srgb,var(--text) 4%,transparent);font-size:14px}.prhd span{color:var(--muted)}
+.prmore{width:100%;border:0;border-top:1px solid color-mix(in srgb,var(--text) 8%,transparent);background:none;color:var(--accent);font:inherit;font-weight:600;font-size:14px;padding:11px;cursor:pointer}.prmore:hover{text-decoration:underline}
+.prdet{margin-top:18px}.prdet summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}.prhid{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;font-size:14px}.prhid span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prfoot{color:var(--muted);font-size:13px;margin-top:22px}.prnone{text-align:center;font-size:17px;padding:50px 0;line-height:1.7}.prrun{display:flex;gap:8px;align-items:center;margin:16px 0 0;padding:11px 14px;border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:14px}.prrun svg{width:18px;height:18px;flex:none}
+.prdt{margin-top:20px}.prbig{font-size:38px;font-weight:750;margin-top:8px}.prbig small{font-size:18px}.prsay{font-size:16px;line-height:1.55;margin:12px 0 0}
+.prup{color:var(--danger);font-weight:700}.prdn{color:#15803d;font-weight:700}[data-theme="dark"] .prdn{color:#4ade80}
+.prq{border-radius:14px;background:color-mix(in srgb,var(--accent) 9%,transparent);padding:16px 18px;margin:20px 0 6px}.prq>div{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}.prq input{width:170px;font-size:18px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text)}.prq strong{font-size:18px;margin-left:8px}
+.prdt svg.ch{display:block;width:100%;height:auto;max-width:640px;margin-top:22px}.prbuy{flex-wrap:wrap}.prbuy .a{flex:1 1 170px}.ch polyline{fill:none;stroke:var(--accent);stroke-width:2.5}.ch circle{fill:var(--accent);stroke:none}.ch text{fill:var(--text);stroke:none;font-size:13px;font-weight:600}.ch text.m{fill:var(--muted);font-weight:400}
+.prx{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}
+.mt{max-height:46vh;overflow:auto}.mttabs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px}
+.mttabs button{flex:none;max-width:230px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);padding:7px 12px;text-align:left;cursor:pointer}
+.mttabs button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.mttabs small{display:block;color:var(--accent);font-weight:600;font-size:11.5px}
+.mttabs span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.mthead{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.mthead b{font-size:16px}.mthead i{font-style:normal;font-size:11.5px;border:1px dashed #d97706;color:#b45309;border-radius:6px;padding:1px 7px}
+[data-theme="dark"] .mthead i{color:#fbbf24}.mtwho{color:var(--muted);font-size:12.5px;margin:3px 0 8px}
+.mttodo{border:1px solid var(--line);border-radius:10px;padding:9px 12px}.mttodo>b{display:block;font-size:12.5px;margin-bottom:3px}
+.mttodo label{display:flex;gap:8px;padding:5px 0;font-size:13px;line-height:1.4;cursor:pointer;border-top:1px solid color-mix(in srgb,var(--text) 9%,transparent)}
+.mttodo label.done{color:var(--muted);text-decoration:line-through}.mttodo input{margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.mttodo em{font-style:normal;font-size:11px;font-weight:600;border-radius:5px;padding:1px 6px;margin-right:5px;background:var(--danger-soft);color:var(--danger);display:inline-block}
 @media (max-width:1100px){.body{grid-template-columns:1fr 320px}}
+#quick .navh{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 10px 5px;font-size:10.5px;font-weight:700;
+  letter-spacing:.8px;color:var(--faint);background:none;white-space:nowrap}
+#quick .navh:hover{color:var(--muted);background:none}
+#quick .navh svg{width:14px;height:14px;color:inherit}
+#quick .navg.closed.has-on .navh{color:var(--accent)}
+@media (max-width:900px){#quick .navh{justify-content:center;padding:8px 0 3px}#quick .navh span{display:none}}
 @media (max-width:900px){.app{grid-template-columns:64px 1fr}.side .lbl,.side h4,.brand b,.idx{display:none}.body{grid-template-columns:1fr}.pvcard{display:none}}
 </style>
 </head>
@@ -435,7 +710,6 @@ body.compact .row .sub{font-size:12px}
   <aside class="side">
     <div class="brand"><img src="/favicon.ico" alt=""><b>Neredeydi</b></div>
     <div class="navscroll">
-      <h4>Hızlı erişim</h4>
       <div class="nav" id="quick"></div>
       <h4 id="savedH" style="display:none">Kayıtlı aramalar</h4>
       <div class="nav" id="savednav"></div>
@@ -561,6 +835,16 @@ const I = {
   cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   keyb:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  recon:'<rect x="3" y="4" width="8" height="14" rx="1.5"/><rect x="13" y="6" width="8" height="14" rx="1.5"/><path d="M5.5 8h3M5.5 11h3M15.5 10h3M15.5 13h3"/><path d="m15 17 1.5 1.5L19.5 15.5"/>',
+  price:'<path d="M20 12.5 12.5 20a1.8 1.8 0 0 1-2.6 0L4 14.1V4h10.1l5.9 5.9a1.8 1.8 0 0 1 0 2.6Z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
+  bag:'<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/><path d="M12 12v2.5"/>',
+  radar:'<path d="M12 12 18.5 5.5"/><path d="M19.8 8a9 9 0 1 1-3.6-4"/><path d="M15.6 9.6a4.5 4.5 0 1 1-2.2-1.9"/><circle cx="12" cy="12" r="1.2"/>',
+  hourglass:'<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>',
+  firm:'<path d="M3 21V8l6-4v17M9 21h12V10l-6-3"/><path d="M12 12h3M12 15h3M12 18h3M5.5 11h1M5.5 14h1M5.5 17h1"/>',
+  phone:'<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  chev:'<path d="m6 9 6 6 6-6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   shield:'<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   doctype:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15h6M9 18h3"/><circle cx="17.5" cy="17.5" r="3.5" fill="var(--panel)"/><path d="m16 17.5 1 1 2-2"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
@@ -586,12 +870,19 @@ const TYPES = [["all","Tümü",""],["dir","Klasör","#f4b400"],["word","Word","#
   ["ppt","PowerPoint","#c4461f"],["img","Resim","#7c3aed"],["video","Video","#e26a12"],["audio","Müzik","#0e9384"],
   ["text","Metin","#5d6b82"],["zip","Arşiv","#8a6d3b"],["mail","E-posta","#0b76d1"],["app","Program","#344054"]];
 const QUICK = [["opened","Son açtıklarım","clock"],["frequent","Sık açtıklarım","fire"],["timeline","Zaman tüneli","cal"],["recent","Son değiştirdiklerim","edit"],
-  ["downloads","Son indirilenler","download"],["starred","Yıldızlılar","star"],["doctypes","Belge türleri","doctype"],["kvkk","KVKK taraması","shield"],["notes","Notlu dosyalar","note"],["reminders","Hatırlatmalar","bell"],["deleted","Silinen dosyalar","bin"],["gone","Kaybolan dosyalar","ghost"],["sources","Nereden indirdim?","globe"],
+  ["downloads","Son indirilenler","download"],["mail","E-posta ekleri","mail"],["starred","Yıldızlılar","star"],["doctypes","Belge türleri","doctype"],["kvkk","KVKK taraması","shield"],["firms","Firma dosyası","firm"],["recon","Fatura ve mutabakat","recon"],["notes","Notlu dosyalar","note"],["reminders","Hatırlatmalar","bell"],["dues","Vadeler ve süreler","hourglass"],["radar","Erken uyarı","radar"],["meet","Toplantı çantası","bag"],["prices","Fiyat hafızası","price"],["deleted","Silinen dosyalar","bin"],["gone","Kaybolan dosyalar","ghost"],["sources","Nereden indirdim?","globe"],
   ["unsaved","Kurtarılan Office belgeleri","rescue"],["big","En büyük dosyalar","big"],["dupes","Kopya dosyalar","copy"],["similar","Benzer fotoğraflar","photos"],
   ["oldbig","Eski büyük dosyalar","archive"],["space","Disk alanı","pie"],["organize","İndirilenleri düzenle","sort"],["compare","Klasör karşılaştır","compare"],["cleanup","Temizlik","broom"]];
 
+/* kenar cubugu gruplari: ac/kapa durumu hatirlanir */
+const NAV_GROUPS = [["find","Hızlı erişim",["opened","frequent","recent","downloads","mail","starred","notes","reminders"]],
+  ["work","İş araçları",["radar","meet","prices","timeline","dues","firms","recon","doctypes","kvkk"]],
+  ["rescue","Kurtarma",["deleted","gone","sources","unsaved"]],
+  ["clean","Düzen ve temizlik",["big","dupes","similar","oldbig","space","organize","compare","cleanup"]]];
+const navClosed = new Set(JSON.parse(localStorage.getItem("nd_navc") || '["rescue","clean"]'));
+
 /* ---------------- durum */
-const S = {q:"", mode:"name", type:"all", date:"", size:"", loc:"all", preset:null, in_path:false, hide_sys:true, show_del:true, smart:true, tag:null, dtype:null};
+const S = {q:"", mode:"name", type:"all", date:"", size:"", loc:"all", preset:null, in_path:false, hide_sys:true, show_del:true, smart:true, tag:null, dtype:null, firm:null, ftype:null, dkind:null, rkind:null, mt:null, sender:null, mailby:"date", mdir:null};
 let rows = [], view = [], rendered = 0, cur = -1, selSet = new Set(), sid = 0, needles = [], customLoc = null, lastInfo = "";
 
 /* ---------------- yardimcilar */
@@ -656,12 +947,17 @@ function badge(r, big){
 
 /* ---------------- kenar cubugu */
 function buildSide(locs){
-  $("#quick").innerHTML = QUICK.map(([k,l,i])=>`<button data-p="${k}">${svg(i)}<span class="lbl">${l}</span></button>`).join("");
+  const Q = Object.fromEntries(QUICK.map(x=>[x[0],x])), used = new Set(NAV_GROUPS.flatMap(g=>g[2]));
+  const btn = k => { const [_k,l,i] = Q[k]; return `<button data-p="${k}" title="${esc(l)}">${svg(i)}<span class="lbl">${l}</span></button>`; };
+  const grp = NAV_GROUPS.map(([g,l,ks],gi) => [g, l, ks.filter(k=>Q[k]).concat(gi===0 ? QUICK.map(x=>x[0]).filter(k=>!used.has(k)) : [])]);
+  $("#quick").innerHTML = grp.map(([g,l,ks]) => `<div class="navg${navClosed.has(g)?" closed":""}" data-ng="${g}"><button class="navh" data-g="${g}"><span>${l}</span>${svg("chev")}</button><div class="navi">${ks.map(btn).join("")}</div></div>`).join("");
   $("#locs").innerHTML = locs.map(l=>`<button data-l="${esc(l.key)}" title="${esc(l.label)}">${svg(l.icon)}<span class="lbl">${esc(l.label)}</span></button>`).join("")
     + `<button data-l="__pick">${svg("folderpick")}<span class="lbl" id="pickLbl">Klasör seç…</span></button>`;
-  $("#quick").onclick = e => { const b=e.target.closest("button"); if(!b) return; const k=b.dataset.p;
+  $("#quick").onclick = e => { const b=e.target.closest("button"); if(!b) return;
+    if(b.dataset.g){ const g=b.dataset.g; navClosed.has(g) ? navClosed.delete(g) : navClosed.add(g); localStorage.setItem("nd_navc", JSON.stringify([...navClosed])); b.parentElement.classList.toggle("closed", navClosed.has(g)); return; }
+    const k=b.dataset.p;
     if(k==="organize"){ organizeModal(null); return; }
-    S.preset=k; S.tag=null; S.dtype=null; S.q=""; $("#q").value=""; S.date=""; S.size=""; S.loc="all"; S.type="all"; $("#date").value=""; $("#size").value=""; if(S.mode==="content") setMode("name");
+    S.preset=k; S.tag=null; S.dtype=null; S.firm=null; S.ftype=null; S.dkind=null; S.rkind=null; S.mt=null; S.sender=null; S.mdir=null; S.q=""; $("#q").value=""; S.date=""; S.size=""; S.loc="all"; S.type="all"; $("#date").value=""; $("#size").value=""; if(S.mode==="content") setMode("name");
     syncUI(); search(); };
   $("#locs").onclick = async e => { const b=e.target.closest("button"); if(!b) return; let k=b.dataset.l;
     if(k==="__pick"){ toast("Klasör seçme penceresi açılıyor…"); let r; try { r = await api("/api/pickfolder", {}, "pick", 600000); } catch(e){ return; } if(!r.path) return; customLoc=r.path; k=r.path;
@@ -670,10 +966,11 @@ function buildSide(locs){
   syncUI();
 }
 /* konum secilince, konuma gore suzulemeyen ekranlardan normal listeye gec */
-const NO_LOC = new Set(["timeline","space","compare","gone","sources","cleanup","opened","frequent","notes","reminders","doctypes","kvkk"]);
+const NO_LOC = new Set(["timeline","space","compare","gone","sources","cleanup","opened","frequent","notes","reminders","doctypes","kvkk","recon","firms","dues","mail","radar","meet","prices"]);
 function leaveSpecial(){ if(NO_LOC.has(S.preset)){ S.preset = null; $("#extra").classList.remove("on"); } }
 function syncUI(){
-  document.querySelectorAll("#quick button").forEach(b=>b.classList.toggle("on", b.dataset.p===S.preset));
+  document.querySelectorAll("#quick button[data-p]").forEach(b=>b.classList.toggle("on", b.dataset.p===S.preset));
+  document.querySelectorAll("#quick .navg").forEach(g=>g.classList.toggle("has-on", !!g.querySelector("button.on")));
   document.querySelectorAll("#pins button").forEach(b=>b.classList.toggle("on", b.dataset.l===S.loc));
   document.querySelectorAll("#tagnav button").forEach(b=>b.classList.toggle("on", b.dataset.tag===S.tag));
   document.querySelectorAll("#locs button").forEach(b=>{ const k=b.dataset.l; b.classList.toggle("on", k===S.loc || (k==="__pick" && customLoc && S.loc===customLoc)); });
@@ -689,7 +986,7 @@ function setCounts(c){
   document.querySelectorAll("#types .chip").forEach(b => {
     const n = has ? (c[b.dataset.t] || 0) : null;
     b.querySelector(".n").textContent = n===null ? "" : fmtNum(n);
-    b.classList.toggle("zero", n===0 && b.dataset.t!==S.type);
+    b.classList.toggle("zero", n===0 && b.dataset.t!==S.type && b.dataset.t!=="all");
   });
 }
 function countsFromRows(list){ const c={all:list.length}; list.forEach(r=>{ const k=r.dir?"dir":r.kind; c[k]=(c[k]||0)+1; }); return c; }
@@ -849,10 +1146,18 @@ async function search(){
   if(S.preset!=="space" && S.preset!=="timeline") navNote();
   needles = (S.q||"").split(/\s+/).filter(w=>w && !/[*?]/.test(w)).map(norm);
   const hasQ = S.q.trim() || S.type!=="all" || S.date || S.size || S.loc!=="all" || S.preset || S.tag;
-  $("#extra").classList.toggle("on", S.preset==="timeline" || S.preset==="compare" || S.preset==="doctypes");
+  $("#extra").classList.toggle("on", S.preset==="timeline" || S.preset==="compare" || S.preset==="doctypes" || S.preset==="recon" || S.preset==="firms" || S.preset==="dues" || S.preset==="mail" || S.preset==="radar" || S.preset==="meet" || S.preset==="prices");
+  $(".body").classList.toggle("reconmode", S.preset==="recon" || S.preset==="prices");
+  $(".main").classList.toggle("prmode", S.preset==="prices");
+  if(S.preset==="meet" && !$("#extra .mt")) $("#extra").innerHTML = `<div class="mt"><span class="note">Takviminize bakılıyor…</span></div>`;
+  if(S.preset==="radar" && !$("#extra .rd")) $("#extra").innerHTML = `<div class="rd"><span class="note">Belgeleriniz karşılaştırılıyor…</span></div>`;
+  if(S.preset==="dues" && !$("#extra .du")) $("#extra").innerHTML = `<div class="du"><span class="note">Son tarihler yükleniyor…</span></div>`;
+  if(S.preset==="firms" && !$("#extra .fm")) $("#extra").innerHTML = `<div class="fm"><span class="note">Firmalar yükleniyor…</span></div>`;
   if(S.preset==="doctypes" && !$("#extra .dtchips")) $("#extra").innerHTML = `<div class="dtchips"><span class="note">Belge türleri yükleniyor…</span></div>`; $("#smart").classList.remove("on");
   if(S.preset==="timeline"){ timelineLoad(my); return; }
   if(S.preset==="compare"){ compareLoad(my); return; }
+  if(S.preset==="recon"){ reconLoad(my); return; }
+  if(S.preset==="prices"){ pricesLoad(my); return; }
   if(!hasQ){ rows=[]; view=[]; renderList(); showEmpty("start"); setCount(""); preview(null); prog(null); setCounts(null); return; }
   if(S.preset==="space"){ spaceLoad(spacePath, my); return; }
   setCount(S.preset==="opened" ? "Son açtığınız dosyalar getiriliyor…" : S.preset==="sources" ? "İndirdiğiniz dosyaların geldiği yerler okunuyor…" : S.preset==="cleanup" ? "Boş klasörler ve bozuk kısayollar aranıyor…" : S.preset==="dupes" ? "Kopya dosyalar aranıyor… (ilk seferde biraz sürebilir)" : "Aranıyor…");
@@ -864,7 +1169,7 @@ async function search(){
     if(my!==sid) return;
     if(!res.busy) break;
     if(!rows.length || rows[0].grp===undefined){ rows=[]; view=[]; renderList(); }
-    showEmpty(res.special==="similar" ? "simbusy" : res.special==="kvkk" ? "kvbusy" : "dtbusy"); prog(res.total ? Math.max(0.03, res.done/res.total) : 0.05);
+    showEmpty(res.special==="meet" ? "mtbusy" : res.special==="similar" ? "simbusy" : res.special==="kvkk" ? "kvbusy" : res.special==="firms" ? "fmbusy" : res.special==="dues" ? "dubusy" : "dtbusy"); prog(res.total ? Math.max(0.03, res.done/res.total) : 0.05);
     const bt = res.busy_text || "Fotoğraflar inceleniyor";
     setCount(res.total ? `${bt}… ${fmtNum(res.done)} / ${fmtNum(res.total)} — ilk seferde biraz sürer, sonra anında açılır` : `${bt}…`);
     await new Promise(r => setTimeout(r, 1500));
@@ -941,6 +1246,11 @@ function specialCount(res){
     if(!rows.length) showEmpty("nodt");
     setCount(rows.length ? `${fmtNum(rows.length)} belge${S.dtype?"":" türüne göre gruplandı"} — içeriklerine bakılarak otomatik tanındı${s.partial?" (inceleme sürüyor, liste büyüyecek)":""}` : "Tanınan belge yok");
     return; }
+  if(res.special==="firms"){ firmView(s); return; }
+  if(res.special==="dues"){ duesView(s); return; }
+  if(res.special==="mail"){ mailView(s); return; }
+  if(res.special==="radar"){ radarView(s); return; }
+  if(res.special==="meet"){ meetView(s); return; }
   if(res.special==="kvkk"){
     if(!rows.length) showEmpty("nokvkk");
     setCount(rows.length ? `${fmtNum(s.high)} yüksek, ${fmtNum(s.mid)} orta, ${fmtNum(s.low)} düşük riskli dosya — gereksizleri çöpe atın, gerekenleri erişimi kısıtlı bir klasöre taşıyın (sağ tık → Bir klasörde topla)${s.partial?" · inceleme sürüyor":""}` : "Kişisel veri içeren dosya bulunamadı");
@@ -1017,6 +1327,542 @@ function backupRun(s){
     if(j.errors.length) modal("Bazı dosyalar kopyalanamadı", `<div class="lst">${j.errors.map(esc).join("<br>")}</div>`, [["Tamam","pri"]]);
     if(S.preset==="compare" && my===sid) compareRun();
   });
+}
+
+/* ---------------- fatura listesi kontrolu ve mutabakat (ERP'den alinan Excel / cari ekstre) */
+const REC_EXT = new Set(["xlsx","xlsm","xls","csv","tsv"]);
+const REC_SHOW = ["belge","tarih","firma","vkn","matrah","kdv","toplam","borc","alacak","doviz"];
+let recSpec = {A: null, B: null}, recInfo = {A: null, B: null}, recRes = null, recTab = null, recEdit = {A:false, B:false};
+let recOpt = JSON.parse(localStorage.getItem("nd_recopt") || '{"tol":0.01,"firm":true}');
+try { const sv = JSON.parse(localStorage.getItem("nd_recfiles") || "{}"); if(sv.A) recSpec.A = {path: sv.A}; if(sv.B) recSpec.B = {path: sv.B}; } catch(e){}
+const recSave = () => localStorage.setItem("nd_recfiles", JSON.stringify({A: recSpec.A && recSpec.A.path, B: recSpec.B && recSpec.B.path}));
+const money = v => v===null || v===undefined || v==="" ? "" : Number(v).toLocaleString("tr-TR", {minimumFractionDigits:2, maximumFractionDigits:2});
+const recName = p => (p||"").split("\\").pop();
+
+function openRecon(a, b){
+  recSpec = {A: a ? {path:a} : null, B: b ? {path:b} : null}; recInfo = {A:null, B:null}; recRes = null; recSave();
+  S.preset = "recon"; S.tag=null; S.dtype=null; S.q=""; $("#q").value=""; S.loc="all"; S.type="all"; syncUI(); search();
+}
+async function reconLoad(my){
+  setCounts(null); rows=[]; view=[]; renderList(); preview(null); prog(null);
+  setCount("Fatura listesi kontrolü ve mutabakat · dosyalarınız bilgisayardan çıkmaz");
+  for(const w of ["A","B"]) if(recSpec[w] && (!recInfo[w] || recInfo[w].path!==recSpec[w].path || recInfo[w].sheet!==(recSpec[w].sheet||0))) await recInspect(w, true);
+  if(my!==undefined && my!==sid) return;
+  recRender();
+}
+async function recInspect(w, quiet){
+  const sp = recSpec[w]; if(!sp) return;
+  let r; try { r = await api("/api/recon/inspect", {path: sp.path, sheet: sp.sheet||0}, "rec"+w, 240000); } catch(e){ if(e.message!=="iptal") toast("Dosya okunamadı: " + e.message); return; }
+  if(r.error){ recInfo[w] = {path: sp.path, error: r.error, sheet: sp.sheet||0}; if(!quiet) toast(r.error); return; }
+  recInfo[w] = r; sp.header = r.header_row; sp.roles = Object.assign({}, r.roles); sp.sheet = r.sheet;
+}
+function recBox(w){
+  const sp = recSpec[w], inf = recInfo[w];
+  const title = w==="A" ? "1 · Sizin listeniz" : "2 · Karşı tarafın listesi <small>(isteğe bağlı)</small>";
+  const hint = w==="A" ? "ERP'den aldığınız fatura listesi ya da cari hesap ekstresi (Excel, CSV)" : "Tedarikçinin / müşterinin gönderdiği ekstre — eklerseniz iki liste eşleştirilir";
+  if(!sp) return `<div class="rcbox empty" data-pick="${w}"><b>${title}</b><span>${hint}</span><span class="rcadd">${svg("excel")}Dosya seç…</span></div>`;
+  if(!inf) return `<div class="rcbox"><b>${title}</b><span>${esc(recName(sp.path))} okunuyor…</span></div>`;
+  if(inf.error) return `<div class="rcbox bad"><b>${title}</b><span class="rcfile">${svg("excel")}${esc(recName(sp.path))}</span><span class="rcerr">${esc(inf.error)}</span>
+    <div class="rcbtns"><button class="btn" data-pick="${w}">Başka dosya seç</button><button class="btn" data-rm="${w}">Kaldır</button></div></div>`;
+  const roles = sp.roles || {}, H = inf.header;
+  const has = k => roles[k]!==undefined && roles[k]!==null && roles[k]!=="";
+  const chips = REC_SHOW.filter(has).map(k => `<span class="rcchip"><i>${esc(inf.labels[k])}</i>${esc(H[roles[k]]||"")}</span>`).join("");
+  const miss = !has("belge") ? "Belge (fatura) no sütunu bulunamadı" : !(has("toplam")||has("borc")||has("alacak")||has("matrah")) ? "Tutar sütunu bulunamadı" : "";
+  const sel = k => `<label>${esc(inf.labels[k])}<select data-role="${k}" data-w="${w}"><option value="">— yok —</option>${H.map((h,i)=>`<option value="${i}" ${roles[k]===i?"selected":""}>${esc(h)}</option>`).join("")}</select></label>`;
+  return `<div class="rcbox"><b>${title}</b>
+    <span class="rcfile" title="${esc(sp.path)}">${svg("excel")}${esc(inf.name)} <small>· ${fmtNum(inf.count)} kayıt · başlık ${inf.header_row+1}. satırda</small></span>
+    ${inf.sheets && inf.sheets.length>1 ? `<label class="rcsheet">Sayfa <select data-sheet="${w}">${inf.sheets.map((s,i)=>`<option value="${i}" ${i===inf.sheet?"selected":""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
+    <div class="rcchips">${chips || `<span class="rcerr">Sütunlar tanınamadı</span>`}</div>
+    ${miss ? `<div class="rcerr">${esc(miss)} — aşağıdan seçin.</div>` : ""}
+    ${recEdit[w] || miss ? `<div class="rcmap">${REC_SHOW.map(sel).join("")}<label>Başlık satırı<input type="number" min="1" value="${inf.header_row+1}" data-hdr="${w}"></label></div>` : ""}
+    <div class="rcbtns">${miss ? "" : `<button class="btn" data-edit="${w}">${recEdit[w] ? "Sütunları gizle" : "Sütunları düzelt"}</button>`}<button class="btn" data-cal="${w}" title="Bu listeyi Outlook takviminize ekler (ör. mutabakat günü)">Takvime ekle</button><button class="btn" data-pick="${w}">Değiştir</button><button class="btn" data-rm="${w}">Kaldır</button></div></div>`;
+}
+function recRender(){
+  const ready = recInfo.A && !recInfo.A.error, both = ready && recInfo.B && !recInfo.B.error;
+  $("#extra").innerHTML = `<div class="rc">
+    <div class="rchead">${svg("recon")}<div><b>Fatura listesi kontrolü ve mutabakat</b><span>Tek liste: mükerrer fatura, KDV ve VKN hataları, firma ve ay toplamları · İki liste: cari mutabakatı (eşleşen, tutarı farklı, yalnızca bir tarafta olan)</span></div></div>
+    <div class="rcfiles">${recBox("A")}${recBox("B")}</div>
+    <div class="rcgo">
+      ${both ? `<label class="chk"><input type="checkbox" id="rcFirm" ${recOpt.firm?"checked":""}> Karşı taraf tek firmaysa sizin listeden yalnızca o firmayı al</label>` : ""}
+      ${both ? `<label class="chk">Küçük farkı yok say <select id="rcTol">${[[0.01,"kuruş farkı"],[1,"1 TL'ye kadar"],[5,"5 TL'ye kadar"],[0.001,"hiç (birebir)"]].map(([v,l])=>`<option value="${v}" ${recOpt.tol==v?"selected":""}>${l}</option>`).join("")}</select></label>` : ""}
+      <span style="flex:1"></span>
+      <button class="btn pri" id="rcRun" ${ready?"":"disabled"}>${svg(both?"recon":"search")}${both ? "Mutabakat yap" : "Listeyi kontrol et"}</button>
+      <button class="btn" id="rcXls" ${recRes?"":"disabled"} title="Tüm sonuçlar sekmeler halinde, İndirilenler klasörüne">${svg("excel")}Excel raporu</button></div>
+    <div id="rcOut">${recRes ? "" : `<div class="rcempty">${ready ? `“${both ? "Mutabakat yap" : "Listeyi kontrol et"}” düğmesine basın.` : "Başlamak için ERP'den aldığınız fatura listesini ya da cari ekstreyi seçin. Excel dosyasına sağ tıklayıp “Fatura kontrolü / mutabakat” diyerek de açabilirsiniz."}</div>`}</div></div>`;
+  const E = $("#extra");
+  E.querySelectorAll("[data-pick]").forEach(b => b.onclick = e => { e.stopPropagation(); recPick(b.dataset.pick); });
+  E.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => { const p = recSpec[b.dataset.cal].path; calOpen([{path:p, name:recName(p)}]); });
+  E.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { const w = b.dataset.rm; recSpec[w] = null; recInfo[w] = null; recRes = null; recSave(); recRender(); });
+  E.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { recEdit[b.dataset.edit] = !recEdit[b.dataset.edit]; recRender(); });
+  E.querySelectorAll("[data-role]").forEach(s => s.onchange = () => { const sp = recSpec[s.dataset.w]; sp.roles = sp.roles||{}; if(s.value==="") delete sp.roles[s.dataset.role]; else sp.roles[s.dataset.role] = +s.value; recRes = null; recRender(); });
+  E.querySelectorAll("[data-sheet]").forEach(s => s.onchange = async () => { const w = s.dataset.sheet; recSpec[w] = {path: recSpec[w].path, sheet: +s.value}; recRes = null; await recInspect(w); recRender(); });
+  E.querySelectorAll("[data-hdr]").forEach(s => s.onchange = async () => { const w = s.dataset.hdr, h = Math.max(0, (+s.value||1)-1);
+    await recInspectHdr(w, h); recRes = null; recRender(); });
+  const f = $("#rcFirm"); if(f) f.onchange = () => { recOpt.firm = f.checked; localStorage.setItem("nd_recopt", JSON.stringify(recOpt)); recRes = null; recRender(); };
+  const t = $("#rcTol"); if(t) t.onchange = () => { recOpt.tol = +t.value; localStorage.setItem("nd_recopt", JSON.stringify(recOpt)); recRes = null; recRender(); };
+  $("#rcRun").onclick = recRun; $("#rcXls").onclick = recExport;
+  if(recRes) recShow();
+}
+async function recInspectHdr(w, h){
+  /* basligi elle secince sutun adlarini o satirdan yeniden oku */
+  const sp = recSpec[w]; let r; try { r = await api("/api/recon/inspect", {path: sp.path, sheet: sp.sheet||0, header: h}, "rec"+w, 240000); } catch(e){ return; }
+  if(!r.error){ recInfo[w] = r; sp.roles = Object.assign({}, r.roles); sp.header = r.header_row; }
+}
+async function recPick(w){
+  let rec = []; try { rec = (await api("/api/recon/recent", {}, "recR", 20000)).files || []; } catch(e){}
+  modal(w==="A" ? "Sizin listeniz: hangi dosya?" : "Karşı tarafın listesi: hangi dosya?",
+    `<div class="note">${svg("excel")}<span>${w==="A" ? "ERP'den aldığınız fatura listesi ya da cari ekstre." : "Tedarikçinin ya da müşterinin size gönderdiği cari ekstre / fatura listesi."} Excel (.xlsx, .xls) ve CSV olabilir.</span></div>
+     ${rec.length ? `<div class="rcrecent">${rec.map((f,i)=>`<button data-ri="${i}" title="${esc(f.path)}">${svg("excel")}<span><b>${esc(f.name)}</b><small>${esc(f.path.split("\\").slice(-2,-1)[0]||"")} · ${f.how} ${fmtWhen(f.mtime)}</small></span></button>`).join("")}</div>` : `<div class="note">Yakın zamanda kullanılmış Excel dosyası bulunamadı.</div>`}`,
+    [["Vazgeç",""],["Bilgisayardan seç…","pri"]], async i => {
+      if(i!==1) return;
+      toast("Dosya seçme penceresi açılıyor…");
+      let r; try { r = await api("/api/pickfile", {title: w==="A" ? "Sizin fatura listenizi / ekstrenizi seçin" : "Karşı tarafın ekstresini seçin"}, "pick", 600000); } catch(e){ return; }
+      if(r.path) recUse(w, r.path); });
+  $("#mB").querySelectorAll("[data-ri]").forEach(b => b.onclick = () => { $("#modal").classList.remove("open"); recUse(w, rec[+b.dataset.ri].path); });
+}
+async function recUse(w, path){
+  recSpec[w] = {path}; recInfo[w] = null; recRes = null; recEdit[w] = false; recSave(); recRender();
+  await recInspect(w); recRender();
+}
+function recBody(){
+  const sp = w => recSpec[w] && recInfo[w] && !recInfo[w].error ? {path: recSpec[w].path, sheet: recSpec[w].sheet||0, header: recSpec[w].header, roles: recSpec[w].roles} : null;
+  return {a: sp("A"), b: sp("B"), tol: recOpt.tol, firm_filter: recOpt.firm};
+}
+async function recRun(){
+  const my = ++sid, both = recInfo.B && !recInfo.B.error;
+  $("#rcRun").disabled = true; setCount(both ? "İki liste eşleştiriliyor…" : "Liste kontrol ediliyor…"); prog(0.3);
+  let r; try { r = await api("/api/recon/run", recBody(), "recRun", 300000); } catch(e){ prog(null); if(e.message!=="iptal"){ setCount("Yapılamadı: " + e.message); toast("Yapılamadı: " + e.message); } const b=$("#rcRun"); if(b) b.disabled=false; return; }
+  prog(null); if(my!==sid) return;
+  if(r.error){ toast(r.error); setCount(r.error); recRender(); return; }
+  recRes = r; recTab = null; recRender();
+}
+async function recExport(){
+  toast("Excel raporu hazırlanıyor…");
+  let r; try { r = await api("/api/recon/export", recBody(), null, 300000); } catch(e){ toast("Rapor hazırlanamadı: " + e.message); return; }
+  if(r.error){ toast(r.error); return; }
+  toast(`Rapor İndirilenler'e kaydedildi ve açılıyor: ${recName(r.path)}`);
+}
+function recTable(cols, list, empty){
+  if(!list.length) return `<div class="rcempty">${empty}</div>`;
+  return `<div class="rctw"><table class="rct"><thead><tr>${cols.map(c=>`<th class="${c[2]||""}">${c[0]}</th>`).join("")}</tr></thead><tbody>${list.map(x=>`<tr>${cols.map(c=>`<td class="${c[2]||""}">${c[1](x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+    + (list.length>=800 ? `<div class="note" style="margin-top:6px">İlk 800 satır gösteriliyor; tamamı Excel raporunda.</div>` : "");
+}
+const recA = (k, lbl) => [[`${lbl}satır`, x=>x[k].row, "num"], [`${lbl}belge no`, x=>esc(x[k].doc)], [`${lbl}tarih`, x=>x[k].date], [`${lbl}tutar`, x=>money(x[k].amount), "num"]];
+const recR = [["Satır", x=>x.row, "num"], ["Belge no", x=>esc(x.doc)], ["Tarih", x=>x.date], ["Firma", x=>esc(x.firm||"")], ["Tutar", x=>money(x.amount), "num"]];
+function recShow(){
+  const r = recRes, c = r.check, O = $("#rcOut");
+  const fl = g => g.flatMap((grp,gi)=>grp.map((x,k)=>Object.assign({grp:gi+1, first:k===0}, x)));
+  const tabs = [];
+  let head = "";
+  if(r.rec){
+    const s = r.rec.summary, ok = Math.abs(s.fark) < 0.005 && !s.diff && !s.only_a && !s.only_b && !s.maybe;
+    head = `<div class="rcsum ${ok?"ok":""}"><div><span>Sizin toplam</span><b>${money(s.a_total)}</b><small>${fmtNum(s.a_n)} kayıt · ${esc(r.a.name)}</small></div>
+      <div><span>Karşı taraf</span><b>${money(s.b_total)}</b><small>${fmtNum(s.b_n)} kayıt · ${esc(r.b.name)}</small></div>
+      <div class="f"><span>${ok ? "Mutabakat tamam" : "Fark"}</span><b>${ok ? "✓ fark yok" : money(s.fark)}</b><small>${ok ? "iki liste birebir tutuyor" : "tutar farkları + yalnızca sizde − yalnızca karşıda"}</small></div></div>
+      ${s.note ? `<div class="note">${svg("info")}<span>${esc(s.note)}</span></div>` : ""}`;
+    tabs.push(["diff", `Tutarı farklı`, s.diff, recTable([...recA("a","Sizde "), ...recA("b","Karşıda "), ["Fark", x=>`<b>${money(x.fark)}</b>`, "num"]], r.rec.diff, "Tutarı farklı kayıt yok."), s.diff ? money(s.diff_total) : ""]);
+    tabs.push(["maybe", `Kontrol edin`, s.maybe, `<div class="note">${svg("info")}<span>Belge numaraları farklı ama tutar aynı ve tarihler yakın: aynı fatura farklı numarayla girilmiş olabilir (ör. iade, düzeltme ya da elle yazım).</span></div>` + recTable([...recA("a","Sizde "), ...recA("b","Karşıda ")], r.rec.maybe, "Böyle bir kayıt yok."), ""]);
+    tabs.push(["only_a", `Yalnızca sizde`, s.only_a, recTable(recR, r.rec.only_a, "Sizde olup karşı tarafta olmayan kayıt yok."), s.only_a ? money(s.only_a_total) : ""]);
+    tabs.push(["only_b", `Yalnızca karşı tarafta`, s.only_b, recTable([...recR, ["Tür", x=>x.pay ? `<span class="pill">ödeme / tahsilat</span>` : "fatura / borç"]], r.rec.only_b, "Karşı tarafta olup sizde olmayan kayıt yok."), s.only_b ? money(s.only_b_total) : ""]);
+    tabs.push(["match", `Eşleşen`, s.match, recTable([...recA("a","Sizde "), ...recA("b","Karşıda ")], r.rec.match, "Eşleşen kayıt yok."), ""]);
+  } else {
+    head = `<div class="rcsum"><div><span>Kayıt</span><b>${fmtNum(c.count)}</b><small>${esc(r.a.name)}</small></div>
+      <div><span>Toplam tutar</span><b>${money(c.total)}</b><small>${Object.keys(c.currencies).length>1 ? Object.entries(c.currencies).map(([k,v])=>`${esc(k)}: ${money(v)}`).join(" · ") : "matrah + KDV"}</small></div>
+      <div class="${c.dups_n||c.bad_n?"f":""}"><span>Dikkat</span><b>${fmtNum(c.dups_n + c.maybe_dups.length + c.bad_n)}</b><small>${fmtNum(c.dups_n)} mükerrer · ${fmtNum(c.bad_n)} kontrol edilecek satır</small></div></div>`;
+  }
+  tabs.push(["dups", r.rec ? "Mükerrer (sizin liste)" : "Mükerrer", c.dups_n + c.maybe_dups.length,
+    recTable([["Grup", x=>x.first?`<b>${x.grp}</b>`:"", "num"], ...recR], fl(c.dups), "Aynı firmaya aynı numarayla iki kez girilmiş fatura yok.")
+    + (c.maybe_dups.length ? `<div class="note" style="margin-top:10px">${svg("info")}<span>Olası mükerrer: aynı firma, aynı gün, aynı tutar ama farklı belge no.</span></div>` + recTable([["Grup", x=>x.first?`<b>${x.grp}</b>`:"", "num"], ...recR], fl(c.maybe_dups), "") : ""), ""]);
+  tabs.push(["bad", "Kontrol edilecek", c.bad_n, recTable([...recR, ["Neden", x=>`<span class="rcwhy">${esc(x.why)}</span>`]], c.bad, "Matrah, KDV, VKN ve tarihlerde bir sorun görünmüyor."), ""]);
+  tabs.push(["firms", "Firma toplamları", c.firms_n, recTable([["Firma", x=>esc(x.firma)], ["VKN / TCKN", x=>esc(x.vkn||"")], ["Fatura", x=>fmtNum(x.n), "num"], ["Matrah", x=>money(x.matrah), "num"], ["KDV", x=>money(x.kdv), "num"], ["Toplam", x=>`<b>${money(x.toplam)}</b>`, "num"]], c.firms, "Firma sütunu yok."), ""]);
+  if(c.months.length) tabs.push(["months", "Aylık", c.months.length, recTable([["Ay", x=>x.ay], ["Fatura", x=>fmtNum(x.n), "num"], ["Matrah", x=>money(x.matrah), "num"], ["KDV", x=>money(x.kdv), "num"], ["Toplam", x=>`<b>${money(x.toplam)}</b>`, "num"]], c.months, ""), ""]);
+  if(!recTab || !tabs.find(t=>t[0]===recTab)) recTab = (tabs.find(t=>t[2] && !["match","firms","months"].includes(t[0])) || tabs.find(t=>t[0]==="firms") || tabs[0])[0];
+  O.innerHTML = head + `<div class="rctabs">${tabs.map(([k,l,n,_b,sum])=>`<button data-rt="${k}" class="${k===recTab?"on":""} ${n && !["match","firms","months"].includes(k)?"warn":""}">${l} <span>${fmtNum(n)}</span>${sum?`<small>${sum}</small>`:""}</button>`).join("")}</div>`
+    + `<div class="rcpane">${tabs.find(t=>t[0]===recTab)[3]}</div>`;
+  O.querySelectorAll("[data-rt]").forEach(b => b.onclick = () => { recTab = b.dataset.rt; recShow(); });
+  const s = r.rec && r.rec.summary;
+  setCount(r.rec ? `${fmtNum(s.match)} kayıt eşleşti · ${fmtNum(s.diff)} tutarı farklı · ${fmtNum(s.only_a)} yalnızca sizde · ${fmtNum(s.only_b)} yalnızca karşı tarafta` : `${fmtNum(c.count)} kayıt kontrol edildi · ${fmtNum(c.dups_n)} mükerrer · ${fmtNum(c.bad_n)} satırda kontrol edilecek bir şey var`);
+}
+
+
+/* ---------------- firma dosyasi: bir firmayla ilgili tum belgeler, zaman sirasiyla */
+let fmAll = [], fmShowOwn = false;
+function firmCards(list, f){
+  const n = norm(f||""), L = list.filter(x => !n || norm(x.name).includes(n) || x.vkn.some(v=>v.includes(n.replace(/\s/g,""))));
+  const own = L.filter(x=>x.own), rest = L.filter(x=>!x.own);
+  const card = x => `<button class="fmcard" data-fk="${esc(x.key)}" title="${esc(x.name)}"><b>${esc(x.name)}</b>
+    <span>${fmtNum(x.n)} belge · son: ${fmtWhen(x.last)}${x.vkn.length?` · VKN ${esc(x.vkn[0])}`:""}</span>
+    <small>${x.types.map(([k,c])=>esc((DT_LBL[k]||"diğer")) + " " + c).join(" · ")}</small></button>`;
+  return (rest.length ? `<div class="fmgrid">${rest.slice(0,120).map(card).join("")}</div>` : `<div class="note">“${esc(f)}” listede yok — Enter'a basın, belgelerin adında ve içinde aranır.</div>`)
+    + (rest.length>120 ? `<div class="note" style="margin-top:6px">+${fmtNum(rest.length-120)} firma daha — adını yazarak daraltın.</div>` : "")
+    + (own.length ? `<div class="fmown"><button id="fmOwnT" class="pjmore">${fmShowOwn?"▾":"▸"} Neredeyse her belgede geçenler (büyük ihtimalle kendi şirketiniz): ${own.map(x=>esc(x.name)).join(", ")}</button>${fmShowOwn?`<div class="fmgrid">${own.map(card).join("")}</div>`:""}</div>` : "");
+}
+const DT_LBL = {fatura:"fatura",irsaliye:"irsaliye",teklif:"teklif",siparis:"sipariş",sozlesme:"sözleşme",bordro:"bordro",cv:"CV",dekont:"dekont",ekstre:"ekstre",beyanname:"beyanname",defter:"e-Defter",tutanak:"tutanak",yazi:"resmi yazı",sertifika:"sertifika",makbuz:"makbuz",yazisma:"yazışma",diger:"diğer"};
+function firmView(s){
+  const E = $("#extra");
+  if(!s.firm && s.firms){
+    fmAll = s.firms;
+    const q0 = ($("#fmQ")||{}).value || "";
+    E.innerHTML = `<div class="fm"><div class="fmtop">${svg("search")}<input id="fmQ" placeholder="Firma adı ya da vergi numarası yazın… (Enter: belgelerin içinde de ara)" value="${esc(q0)}" autocomplete="off" spellcheck="false"></div>
+      <div id="fmList">${fmAll.length ? firmCards(fmAll, q0) : `<div class="note">Belgelerinizde “A.Ş.”, “Ltd. Şti.” gibi eklerle biten bir şirket unvanı bulunamadı. Yukarıya bir ad yazıp Enter'a basarak arayabilirsiniz.</div>`}</div></div>`;
+    const bind = () => { E.querySelectorAll("[data-fk]").forEach(b => b.onclick = () => { S.firm = b.dataset.fk; S.ftype = null; search(); });
+      const t = $("#fmOwnT"); if(t) t.onclick = () => { fmShowOwn = !fmShowOwn; $("#fmList").innerHTML = firmCards(fmAll, $("#fmQ").value); bind(); }; };
+    bind();
+    const Q = $("#fmQ"); Q.focus(); Q.setSelectionRange(Q.value.length, Q.value.length);
+    Q.oninput = () => { $("#fmList").innerHTML = firmCards(fmAll, Q.value); bind(); };
+    Q.onkeydown = e => { e.stopPropagation(); if(e.key==="Enter" && Q.value.trim()){ const n = norm(Q.value.trim()), ex = fmAll.filter(x=>norm(x.name).includes(n) && !x.own);
+      S.firm = ex.length===1 ? ex[0].key : "q:" + Q.value.trim(); S.ftype = null; search(); } if(e.key==="Escape") Q.blur(); };
+    showEmpty("fmpick");
+    setCount(fmAll.length ? `Belgelerinizde ${fmtNum(s.count)} firma geçiyor (${fmtNum(s.docs)} belgede)${s.partial?" · inceleme sürüyor, liste büyüyecek":""} — en çok belgesi olan üstte` : "Firma bulunamadı");
+    return;
+  }
+  const f = s.firm; if(!f){ showEmpty("nofirm"); return; }
+  const total = (s.types||[]).reduce((a,t)=>a+t[2],0);
+  E.innerHTML = `<div class="fm"><div class="fmhead"><button class="btn" id="fmBack">‹ Tüm firmalar</button>
+      <div class="fmname">${svg("firm")}<div><b>${esc(f.name)}</b><span>${f.vkn.length?`VKN ${f.vkn.map(esc).join(", ")} · `:""}${fmtNum(f.n)} belge${f.first?` · ilk: ${fmtWhen(f.first)} · son: ${fmtWhen(f.last)}`:""}${f.free?" · adı ve içeriği aranarak bulundu":""}</span>${f.alias.length?`<small>Diğer yazılışlar: ${f.alias.map(esc).join(" · ")}</small>`:""}</div></div></div>
+    <div class="dtchips"><button data-ft="" class="${!S.ftype?"on":""}">Tümü <b>${fmtNum(total)}</b></button>${(s.types||[]).map(([k,l,n])=>`<button data-ft="${k}" class="${S.ftype===k?"on":""}">${esc(l)} <b>${fmtNum(n)}</b></button>`).join("")}</div></div>`;
+  $("#fmBack").onclick = () => { S.firm = null; S.ftype = null; search(); };
+  E.querySelectorAll("[data-ft]").forEach(b => b.onclick = () => { S.ftype = b.dataset.ft || null; search(); });
+  if(!rows.length) showEmpty("nofirm");
+  setCount(rows.length ? `${fmtNum(rows.length)} belge, en yenisi üstte, aylara göre — sağ tık ile ZIP yapabilir, bir klasörde toplayabilir, e-postayla gönderebilirsiniz${s.partial?" · inceleme sürüyor":""}` : "Belge bulunamadı");
+}
+
+
+/* ---------------- vadeler ve sureler: belgelerdeki son tarihler */
+const dueDate = ts => new Date(ts*1000).toLocaleDateString("tr-TR", {day:"numeric", month:"long", year:"numeric"});
+const dueLeft = n => n===0 ? "bugün" : n===1 ? "yarın" : n>0 ? `${fmtNum(n)} gün kaldı` : `${fmtNum(-n)} gün geçti`;
+async function dueRemind(r, x){
+  /* son tarihten 3 gun once sabah 9'da; o gun gectiyse yarin sabah */
+  const d = new Date(x.due*1000); d.setDate(d.getDate() - (x.days > 3 ? 3 : 0)); d.setHours(9,0,0,0);
+  const t = new Date(); if(d <= t){ d.setTime(t.getTime()); d.setDate(d.getDate()+1); d.setHours(9,0,0,0); }
+  const before = r.due ? {due:r.due, text:r.rtext, rep:r.rep} : null;
+  const text = `${x.label}: ${dueDate(x.due)}${x.est?" (tahmini)":""}`;
+  await api("/api/remind", {path:r.path, due:d.getTime()/1000, text});
+  r.due = d.getTime()/1000; r.rtext = text; r.rep = null;
+  if(typeof renderRem==="function") renderRem(r); if(typeof renderNote==="function") renderNote(r); refreshRow(r); status();
+  toast(`${fmtDue(r.due)} hatırlatılacak — ${text}`, async () => { await api("/api/remind", before ? {path:r.path, due:before.due, text:before.text, rep:before.rep} : {path:r.path, due:null});
+    r.due = before ? before.due : undefined; r.rtext = before ? before.text : undefined; renderRem(r); renderNote(r); refreshRow(r); status(); });
+}
+function duesView(s){
+  const G = s.groups || [], g = k => (G.find(x=>x[0]===k)||[0,0,0])[2];
+  $("#extra").innerHTML = `<div class="du"><div class="dusum">
+      <div class="${g("late")?"bad":""}"><b>${fmtNum(g("late"))}</b><span>süresi geçmiş</span></div>
+      <div class="${g("week")?"warn":""}"><b>${fmtNum(g("week"))}</b><span>7 gün içinde</span></div>
+      <div><b>${fmtNum(g("month"))}</b><span>30 gün içinde</span></div>
+      <div><b>${fmtNum(g("quarter"))}</b><span>90 gün içinde</span></div>
+      <div><b>${fmtNum(g("later"))}</b><span>daha ileri</span></div></div>
+    <div class="dtchips"><button data-dk="" class="${!S.dkind?"on":""}">Tümü <b>${fmtNum(s.total)}</b></button>${(s.kinds||[]).map(([k,l,n])=>`<button data-dk="${k}" class="${S.dkind===k?"on":""}">${esc(l)} <b>${fmtNum(n)}</b></button>`).join("")}</div></div>`;
+  $("#extra").querySelectorAll("[data-dk]").forEach(b => b.onclick = () => { S.dkind = b.dataset.dk || null; search(); });
+  if(!rows.length) showEmpty("nodue");
+  setCount(rows.length ? `${fmtNum(rows.length)} belgede son tarih bulundu — en acili üstte. Belgeye tıklayıp sağdan hatırlatma kurun ya da Outlook takviminize ekleyin (Ctrl ile birkaçını birden seçebilirsiniz)${s.partial?" · inceleme sürüyor, liste büyüyecek":""}` : "Yaklaşan son tarih yok");
+}
+
+
+/* ---------------- e-posta ekleri (masaustu Outlook) */
+const MAIL_M = [["3","Son 3 ay"],["6","Son 6 ay"],["12","Son 1 yıl"],["24","Son 2 yıl"],["all","Tümü"]];
+let mailWasRunning = false;
+function mailView(s){
+  const st = s.state || {}, E = $("#extra");
+  const sel = `<select id="mlM" title="Ne kadar eski e-postaların ekleri alınsın">${MAIL_M.map(([k,l])=>`<option value="${k}" ${String(st.months)===k?"selected":""}>${l}</option>`).join("")}</select>`;
+  if(!st.on && !st.total){
+    E.innerHTML = `<div class="ml"><div class="mlintro">${svg("mail")}<div><b>Outlook eklerini almaya başlayın</b>
+      <span>Gelen Kutusu, Gönderilmiş Öğeler ve alt klasörlerindeki e-postalardan <b>Word, Excel, PDF</b> ekleri kopyalanır; Masaüstü Outlook (klasik) açıkken her 5 dakikada yeni gelenler eklenir; Neredeydi Outlook\'u kendiliğinden açmaz. E-postalarınız değişmez, hiçbir şey internete gönderilmez.</span>
+      <span class="mlhint">Outlook ilk seferde “Bir program e-postanıza erişmeye çalışıyor” diye sorabilir — izin verin.</span></div>
+      <div class="mlgo">${sel}<button class="btn pri" id="mlStart">${svg("mail")}Ekleri almaya başla</button></div></div></div>`;
+    $("#mlStart").onclick = async () => { $("#mlStart").disabled = true; toast("Outlook'a bağlanılıyor… ekler arka planda alınacak");
+      try { await api("/api/mail/start", {months: $("#mlM").value}, null, 30000); } catch(e){ toast("Başlatılamadı: " + e.message); } search(); };
+    showEmpty("mailintro"); setCount("E-posta ekleri: henüz başlatılmadı"); return;
+  }
+  const info = st.running ? `<b class="mlrun">${svg("refresh")}Alınıyor… ${fmtNum(st.new||0)} yeni ek</b> <small>${esc(st.phase||"")}</small>`
+    : st.error ? `<b style="color:var(--danger)">${esc(st.error)}</b>`
+    : st.idle ? `<span>${esc(st.idle)}</span>` : `<span>Son alım: ${st.last ? fmtAgo(st.last) : "henüz yok"}${st.new ? ` · ${fmtNum(st.new)} yeni ek` : ""}</span>`;
+  E.innerHTML = `<div class="ml"><div class="mlbar">${svg("mail")}<div class="mlst"><b>${fmtNum(st.total||0)} ek</b> ${info}</div>
+      <span style="flex:1"></span>${sel}
+      <button class="btn" id="mlSync" ${st.running?"disabled":""}>${svg("refresh")}Şimdi al</button>
+      <button class="btn" id="mlDir" title="${esc(st.folder||"")}">${svg("folder")}Klasörü aç</button>
+      <button class="btn" id="mlOff" title="Otomatik almayı durdurur; alınmış ekler silinmez">${st.on?"Otomatik almayı durdur":"Otomatik almayı aç"}</button></div>
+    <div class="mlsub"><div class="seg2"><button data-md="" class="${!S.mdir?"on":""}">Tümü ${fmtNum((s.n_in||0)+(s.n_out||0))}</button><button data-md="in" class="${S.mdir==="in"?"on":""}">Gelenler ${fmtNum(s.n_in||0)}</button><button data-md="out" class="${S.mdir==="out"?"on":""}">Gönderilenler ${fmtNum(s.n_out||0)}</button></div>
+      <div class="seg2"><button data-mb="date" class="${S.mailby!=="sender"?"on":""}">Tarihe göre</button><button data-mb="sender" class="${S.mailby==="sender"?"on":""}">Gönderene göre</button></div>
+      <div class="dtchips"><button data-snd="" class="${!S.sender?"on":""}">Tüm gönderenler</button>${(s.senders||[]).map(([n,c])=>`<button data-snd="${esc(n)}" class="${S.sender===n?"on":""}">${esc(n)} <b>${fmtNum(c)}</b></button>`).join("")}</div></div></div>`;
+  $("#mlSync").onclick = async () => { await api("/api/mail/sync", {}, null, 30000); toast("Ekler alınıyor… (yalnızca masaüstü Outlook açıksa)"); search(); };
+  $("#mlDir").onclick = () => api("/api/open", {paths:[st.folder]});
+  $("#mlOff").onclick = async () => { if(st.on){ await api("/api/mail/stop", {}); toast("Otomatik alım durduruldu; alınmış ekler yerinde"); } else { await api("/api/mail/start", {months: $("#mlM").value}, null, 30000); toast("Otomatik alım açıldı"); } search(); };
+  $("#mlM").onchange = async () => { const v = $("#mlM").value; await api("/api/settings", {mail_months: v}, null, 30000);
+    await api("/api/mail/sync", {}, null, 30000); toast(`${MAIL_M.find(x=>x[0]===v)[1]} içindeki ekler tamamlanıyor… önceden alınanlar yeniden kopyalanmaz`); search(); };
+  E.querySelectorAll("[data-mb]").forEach(b => b.onclick = () => { S.mailby = b.dataset.mb; search(); });
+  E.querySelectorAll("[data-md]").forEach(b => b.onclick = () => { S.mdir = b.dataset.md || null; search(); });
+  E.querySelectorAll("[data-snd]").forEach(b => b.onclick = () => { S.sender = b.dataset.snd || null; search(); });
+  mailWasRunning = !!st.running;
+  if(!rows.length) showEmpty("nomail");
+  setCount(rows.length ? `${fmtNum(rows.length)} ek${S.sender?` · ${S.sender}`:""} — en yenisi üstte · dosyaya tıklayınca sağda gönderen ve konu görünür, “E-postayı aç” ile Outlook'ta açılır` : "Ek yok");
+}
+
+
+/* ---------------- telefona gonder: ayni Wi-Fi'deki telefona QR kodla */
+let phoneTimer = null;
+async function phoneSend(items){
+  if(!items.length){ toast("Klasörler gönderilemez; dosya seçin"); return; }
+  modal("Telefona gönder", `<div class="note">${svg("phone")}<span>Paylaşım hazırlanıyor…</span></div>`, [["Kapat",""]]);
+  $("#modal .dlg").classList.add("wide");
+  let r; try { r = await api("/api/share/start", {paths: items.map(x=>x.path), minutes: 10}, null, 30000); } catch(e){ $("#mB").innerHTML = `<div class="note">Başlatılamadı: ${esc(e.message)}</div>`; return; }
+  if(!$("#modal").classList.contains("open")) { if(r.tok) api("/api/share/stop", {tok:r.tok}); return; }
+  if(r.error){ $("#mT").textContent = "Telefona gönderilemedi"; $("#mB").innerHTML = `<div class="note">${esc(r.error)}</div>`; return; }
+  $("#mT").textContent = `Telefona gönder · ${fmtNum(r.files.length)} dosya`;
+  const pub = /public/i.test(r.net||"");
+  $("#mB").innerHTML = `<div class="ph"><div class="phqr">${r.qr}</div><div class="phinfo">
+      <ol><li>Telefon bu bilgisayarla <b>aynı Wi-Fi</b>'de olsun.</li><li>Telefonun <b>kamerasını</b> QR koda tutun, çıkan bağlantıya dokunun.</li><li>Açılan sayfada dosyaya dokunup indirin.</li></ol>
+      ${pub?`<div class="phwarn">${svg("shield")}<span>Bu ağ Windows'ta <b>“Ortak”</b> olarak kayıtlı; telefon bağlanamayabilir. Ev ya da iş ağınızdaysanız Windows Ayarları › Ağ ve İnternet'te ağı “Özel” yapın. Kafe, otel gibi ortak ağlarda paylaşmayın.</span></div>`:""}
+      <div class="phfiles">${r.files.map((f,i)=>`<div data-pf="${i}"><span>${esc(f.name)}</span><small>${fmtSize(f.size)}</small><b></b></div>`).join("")}</div>
+      <div class="phurl"><span id="phLeft"></span> · <a href="#" id="phCopy" title="${esc(r.url)}">adresi kopyala</a></div>
+      <small class="phhelp">Telefon sayfayı açamıyorsa: Windows “Güvenlik Duvarı bu uygulamayı engelledi” diye sorduysa <b>Özel ağlar</b> için izin verin. Dosyalar internete yüklenmez, doğrudan Wi-Fi üzerinden gider.</small></div></div>`;
+  $("#mA").innerHTML = `<button class="btn danger" data-i="0">Paylaşımı durdur</button><button class="btn pri" data-i="1">Kapat</button>`;
+  $("#mA").onclick = e => { const b = e.target.closest("button"); if(!b) return; $("#modal").classList.remove("open"); clearInterval(phoneTimer);
+    if(b.dataset.i==="0"){ api("/api/share/stop", {tok:r.tok}); toast("Paylaşım durduruldu"); } else toast("Paylaşım 10 dakika boyunca açık kalır"); };
+  $("#phCopy").onclick = e => { e.preventDefault(); navigator.clipboard.writeText(r.url); toast("Adres kopyalandı"); };
+  const tick = async () => {
+    if(!$("#modal").classList.contains("open") || !$("#phLeft")){ clearInterval(phoneTimer); return; }
+    let st; try { st = await api("/api/share/status", {tok:r.tok}, "phst", 8000); } catch(e){ return; }
+    if(st.gone || st.stopped || !st.left){ $("#phLeft").textContent = "Paylaşım sona erdi"; clearInterval(phoneTimer); return; }
+    $("#phLeft").textContent = `${Math.floor(st.left/60)}:${String(st.left%60).padStart(2,"0")} kaldı` + (st.opened ? " · telefon sayfayı açtı" : "");
+    Object.entries(st.downloads||{}).forEach(([i,n]) => { const el = $(`.phfiles [data-pf="${i}"] b`); if(el) el.textContent = "✓ indirildi"; });
+  };
+  clearInterval(phoneTimer); phoneTimer = setInterval(tick, 1500); tick();
+}
+
+
+/* ---------------- vadeleri Outlook takvimine ekleme */
+const calDay = d => d ? d.split("-").reverse().join(".") : "";
+const calWhen = c => calDay(c.day) + (c.tm ? " " + c.tm : "");
+const calIso = ts => { const d = new Date(ts*1000), p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+/* her sekmeden: secili dosya/klasorler icin takvim penceresi */
+async function calOpen(items){
+  items = items.filter(r => r && r.path && !r.del && !r.lost);
+  if(!items.length){ toast("Çöp kutusundaki ya da kaybolmuş dosyalar takvime eklenemez"); return; }
+  if(items.length>200){ toast("Bir seferde en çok 200 dosya eklenebilir"); return; }
+  let inf; try { inf = (await api("/api/cal/info", {paths: items.map(r=>r.path)}, "calinf", 30000)).info; } catch(e){ if(e.message!=="iptal") toast("Açılamadı: " + e.message); return; }
+  const list = [], seen = new Set(), onlyDues = items.length>1 && items.every(r=>r.ddl);
+  const tmr = new Date(); tmr.setDate(tmr.getDate()+1);
+  items.forEach(r => {
+    const f = inf[r.path] || {dues:[]}, D = f.dues, anyCal = !!f.any || D.some(x=>x.cal), up = D.some(x=>x.days>=0);
+    D.forEach(x => { if(onlyDues && x.kind!==r.ddl.kind || seen.has(r.path+x.kind)) return; seen.add(r.path+x.kind);
+      list.push({r, x, on: r.ddl ? x.kind===r.ddl.kind : anyCal ? !!x.cal : x.days>=0}); });
+    if(onlyDues || seen.has(r.path+"olay")) return; seen.add(r.path+"olay");
+    const rem = r.due && r.due*1000 > Date.now() ? new Date(r.due*1000) : null, p2 = n => String(n).padStart(2,"0");
+    list.push({r, gen:true, on: r.ddl ? false : anyCal ? !!f.any : !up,
+      x:{kind:"olay", label:D.length?"Kendi yazacağım kayıt":"Takvim kaydı", due:0, snip:"", cal:f.any, day:calIso((rem||tmr)/1000), tm:rem?`${p2(rem.getHours())}:${p2(rem.getMinutes())}`:""}});
+  });
+  calDialog(list);
+}
+function calDialog(list){
+  if(!list.length) return;
+  const estN = list.filter(o=>o.x.est && o.on).length, has = list.some(o=>o.x.cal);
+  const day = o => o.gen ? (o.x.cal ? o.x.cal.day : o.x.day) : o.x.cal && !o.x.cal.changed ? o.x.cal.day : calIso(o.x.due);
+  const stem = r => r.dir ? r.name : r.name.replace(/\.[^.]{1,6}$/, "");
+  modal("Outlook takvimi", `
+    ${estN?`<div class="phwarn">${svg("hourglass")}<span><b>${estN===1?"Bir tarih tahmini":`${fmtNum(estN)} tarih tahmini`}</b>: belgedeki süreden hesaplandı. Belgeyle karşılaştırın, yanlışsa aşağıdan düzeltin.</span></div>`:""}
+    <div class="callist">${list.map((o,i)=>`<div class="${o.on?"":"off"}" data-cr="${i}"><label><input type="checkbox" data-ck="${i}" ${o.on?"checked":""}><span><b title="${esc(o.r.path)}">${esc(o.r.name)}</b>
+        <small>${esc(o.x.label)}${o.x.est?" · tahmini":""}${o.x.cal?` · ${o.x.cal.changed?"belgede tarih değişmiş":"takvimde"} (${calWhen(o.x.cal)})`:""}</small></span></label>
+      ${o.gen?`<input type="text" class="caltt" data-cn="${i}" maxlength="200" placeholder="Takvimde görünecek başlık" value="${esc((o.x.cal&&o.x.cal.title)||stem(o.r))}">`:""}
+      <input type="date" data-cd="${i}" value="${day(o)}">
+      <span class="caltm"><input type="time" data-ct="${i}" value="${o.x.cal?o.x.cal.tm||"":o.x.tm||""}" title="İsteğe bağlı saat; boşsa tüm gün"><button data-cx="${i}" title="Saati sil: tüm gün yap">×</button><small data-cl="${i}"></small></span></div>`).join("")}</div>
+    ${list.filter(o=>o.gen).length>1?`<div style="margin:-4px 2px 10px;font-size:12.5px"><a href="#" id="calSame">İlk seçilinin tarih ve saatini seçili olanların hepsine uygula</a></div>`:""}
+    <label class="calpriv"><input type="checkbox" id="calPriv" ${localStorage.getItem("nd_calpriv")==="0"?"":"checked"}> <span>“Özel” işaretle <small>(takviminiz paylaşılıyorsa başkaları ayrıntıyı görmesin)</small></span></label>
+    <div class="note">Saat isteğe bağlı: boş bırakırsanız tüm günlük kayıt olur, yazarsanız o saatte yarım saatlik kayıt açılır. 3 gün önce 09:00'da (daha az kaldıysa 1 gün önce) hatırlatır. Davetli eklenmez, kimseye e-posta gitmez.</div>`,
+    [["Vazgeç",""]]);
+  $("#modal .dlg").classList.add("wide");
+  const el = (k,i) => $(`#mB [data-${k}="${i}"]`);
+  const sync = i => { const v = el("ct",i).value; el("cl",i).textContent = v ? "" : "tüm gün"; el("cx",i).style.visibility = v ? "visible" : "hidden"; el("cr",i).classList.toggle("off", !el("ck",i).checked); };
+  const pick = i => { el("ck",i).checked = true; sync(i); };  /* satira yazan, o satiri secmis olur */
+  list.forEach((o,i) => { sync(i); el("ck",i).onchange = () => sync(i); el("ct",i).oninput = () => pick(i); el("cd",i).oninput = () => pick(i); if(o.gen) el("cn",i).oninput = () => pick(i);
+    el("cx",i).onclick = () => { el("ct",i).value = ""; sync(i); }; });
+  const same = $("#calSame"); if(same) same.onclick = e => { e.preventDefault(); const on = list.map((_,i)=>i).filter(i=>el("ck",i).checked); on.slice(1).forEach(i => { el("cd",i).value = el("cd",on[0]).value; el("ct",i).value = el("ct",on[0]).value; sync(i); }); };
+  $("#mA").innerHTML = `<button class="btn" data-c="x">Vazgeç</button>${has?`<button class="btn danger" data-c="del">Takvimden kaldır</button>`:""}<button class="btn pri" data-c="add">${has?"Takvime kaydet":"Takvime ekle"}</button>`;
+  const picked = () => list.map((o,i)=>({o, on:el("ck",i).checked, date:el("cd",i).value, time:el("ct",i).value, half:el("ct",i).validity.badInput, title:o.gen?el("cn",i).value.trim():""})).filter(z=>z.on);
+  const body = P => ({private: $("#calPriv").checked, items: P.map(({o,date,time,title})=>({path:o.r.path, kind:o.x.kind, due:o.x.due, est:!!o.x.est && date===calIso(o.x.due), snip:o.x.snip, date, time, title}))});
+  const refresh = async () => {
+    if(S.preset==="dues"){ search(); return; }
+    const rs = [...new Set(list.map(o=>o.r))]; let inf = {}; try { inf = (await api("/api/cal/info", {paths: rs.map(r=>r.path)}, null, 30000)).info; } catch(e){}
+    rs.forEach(r => { const f = inf[r.path]; if(!f) return; const c = [f.any, ...f.dues.map(x=>x.cal)].filter(Boolean).sort((a,b)=>(a.day+a.tm).localeCompare(b.day+b.tm)); r.calm = c[0]; if(view.includes(r)) refreshRow(r); });
+    if(selected().length===1 && rs.includes(view[cur])) preview(view[cur]);
+  };
+  $("#mA").onclick = async e => {
+    const b = e.target.closest("button"); if(!b) return; const c = b.dataset.c;
+    if(c==="x"){ $("#modal").classList.remove("open"); return; }
+    let P = picked(); if(c==="del") P = P.filter(z=>z.o.x.cal);
+    if(!P.length){ toast(c==="del" ? "Seçili satırlar takvimde değil" : "Hiçbiri seçili değil"); return; }
+    if(c!=="del" && P.some(z=>!z.date)){ toast("Tarihi boş olan kayıt var"); return; }
+    if(c!=="del" && P.some(z=>z.half)){ toast("Saat yarım kalmış: tamamlayın ya da × ile silin"); return; }
+    const data = body(P); localStorage.setItem("nd_calpriv", data.private ? "1" : "0");
+    $("#mA").querySelectorAll("button").forEach(x=>x.disabled = true); b.textContent = c==="del" ? "Kaldırılıyor…" : "Yazılıyor…";
+    let r; try { r = await api(c==="del" ? "/api/cal/remove" : "/api/cal/add", data, null, 200000); } catch(er){ r = {error: er.message}; }
+    if(r.closed){ calClosed(data, c==="del"); return; }
+    $("#modal").classList.remove("open");
+    if(r.error){ toast(r.error); return; }
+    if(r.errors && r.errors.length) modal("Bazıları yazılamadı", `<div class="lst">${r.errors.map(esc).join("<br>")}</div>`, [["Tamam","pri"]]);
+    toast([r.added?`${fmtNum(r.added)} kayıt takvime eklendi`:"", r.updated?`${fmtNum(r.updated)} kayıt güncellendi`:"", r.removed?`${fmtNum(r.removed)} kayıt takvimden kaldırıldı`:""].filter(Boolean).join(" · ") || "Değişiklik yok");
+    refresh();
+  };
+}
+function calClosed(data, del){
+  modal("Klasik Outlook kapalı", `<div class="note">${svg("cal")}<span>Neredeydi Outlook'u kendiliğinden açmaz. Klasik Outlook'u açıp yeniden deneyin.${del?"":" İsterseniz bunun yerine bir takvim dosyası (.ics) hazırlayabilirim; onu yeni Outlook'un takvimine ya da telefonunuza siz aktarırsınız."}</span></div>`,
+    del ? [["Tamam","pri"]] : [["Kapat",""],["Takvim dosyası hazırla","pri"]], async i => {
+      if(del || i!==1) return;
+      let r; try { r = await api("/api/cal/ics", data, null, 30000); } catch(e){ toast("Hazırlanamadı: " + e.message); return; }
+      if(r.error){ toast(r.error); return; }
+      toast(`${fmtNum(r.n)} kayıt İndirilenler'e kaydedildi: ${r.path.split("\\").pop()}`, () => api("/api/reveal", {items:[{path:r.path, del:false}]}), "Göster"); });
+}
+
+
+/* ---------------- erken uyari: aramayi akliniza getirmeyeceginiz seyler */
+const RD_SHORT = {iban:["IBAN değişikliği","shield"], sent:["Karşıda eskisi kaldı","mail"], got:["Yenisi gelmiş","download"], fork:["İkiye bölünmüş","copy"]};
+function radarView(s){
+  const K = Object.fromEntries((s.kinds||[]).map(k=>[k[0],k[2]]));
+  $("#extra").innerHTML = `<div class="rd"><div class="rdsum">${Object.entries(RD_SHORT).map(([k,[l,ic]])=>`<button data-rk="${k}" class="${S.rkind===k?"on":""} ${K[k]?(k==="iban"?"bad":"warn"):""}" ${K[k]?"":"disabled"}>${svg(ic)}<b>${fmtNum(K[k]||0)}</b><span>${l}</span></button>`).join("")}</div></div>`;
+  $("#extra").querySelectorAll("[data-rk]").forEach(b => b.onclick = () => { S.rkind = S.rkind===b.dataset.rk ? null : b.dataset.rk; search(); });
+  if(!rows.length) showEmpty("noradar");
+  setCount(rows.length ? `${fmtNum(rows.length)} uyarı — siz aramadan Neredeydi fark etti. Tıklayın, nedenini sağda görün` : "Uyarı yok");
+}
+function radarCard(r){
+  const x = r.radar, o = x.other, diff = o && x.type!=="iban" && DOC_EXT.has(r.ext);
+  const lbl = {sent:["Gönderdiğiniz sürüm","Şimdiki hali"], got:["Sizdeki kopya","Yeni gelen"], fork:["Diğer kopya","Bu dosya"], iban:["Önceki belge","Bu belge"]}[x.type];
+  const L = x.type==="got" ? [r, o] : [o, r];
+  $("#radarCard").innerHTML = `<div class="rdcard ${x.type==="iban"?"bad":""}"><b>${svg(RD_SHORT[x.type][1])}${esc(r.hdr)}</b><p>${esc(x.text)}</p>
+    ${L.map((f,i)=>f?`<div class="rdf"><small>${lbl[i]}</small><a href="#" data-rf="${i}" title="${esc(f.path)}">${esc(f.name)}</a><small>${fmtTime(f.mtime)}</small></div>`:"").join("")}
+    <div class="rdact">${diff?`<button class="btn pri" id="rdDiff">${svg("diff")}Farkı göster</button>`:""}<button class="btn" id="rdOk" title="Uyarıyı kapatır; dosya yeniden değişirse tekrar uyarır">✓ Hallettim</button>${x.type==="iban"?`<button class="btn" id="rdOwn" title="Kendi şirketinizse bir daha uyarmaz">Bu benim şirketim</button>`:""}</div></div>`;
+  $("#radarCard").querySelectorAll("[data-rf]").forEach(a => a.onclick = async e => { e.preventDefault(); const q = await api("/api/open", {paths:[L[+a.dataset.rf].path]}); if(q.errors && q.errors.length) toast(q.errors[0]); });
+  const d = $("#rdDiff"); if(d) d.onclick = () => compareDocs(L[0], L[1]);
+  const off = async (body, msg) => { await api("/api/radar/off", body); toast(msg, async () => { await api("/api/radar/off", Object.assign({undo:true}, body)); search(); status(); }); search(); status(); };
+  $("#rdOk").onclick = () => off({key:x.key}, "Uyarı kapatıldı");
+  const w = $("#rdOwn"); if(w) w.onclick = () => off({own:x.firm}, "Bu şirket için artık IBAN uyarısı verilmeyecek");
+}
+
+/* ---------------- fiyat hafizasi */
+const PR = {q:"", open:null, res:null, offer:"", all:new Set(), firm:null};
+const PCUR = {TL:"TL",USD:"$",EUR:"€"};
+const prMoney = (v,c) => v.toLocaleString("tr-TR",{minimumFractionDigits:2, maximumFractionDigits:v<1?4:2}) + " " + (PCUR[c]||c);
+const prDay = t => new Date(t*1000).toLocaleDateString("tr-TR",{day:"numeric",month:"long",year:"numeric"});
+const prPc = p => "%" + Math.abs(p).toLocaleString("tr-TR",{maximumFractionDigits:Math.abs(p)<10?1:0});
+const PUNIT = new Set(["MM","CM","MT","KG","GR","LT","ML","M","M2","M3","M²","M³"]);
+/* belgelerdeki BUYUK HARFLI adlari okunur hale getirir: "12 MM NERVÜRLÜ DEMİR" -> "12 mm nervürlü demir" */
+function prName(s){
+  if(/^C \d\d\/\d\d/.test(s)) return "Hazır beton " + s;
+  s = s.replace(/\s*\(\+\)\s*$/,"").replace(/^[^\p{L}\d]+|[\s(\-+.,;:]+$/gu,"").replace(/\s*\(\+?$/,"").replace(/^(l[iıuü])\s+(?=\p{L}{4})/iu,"").replace(/\s+/g," ");
+  s = s.split(" ").map(w => { const U = w.toLocaleUpperCase("tr-TR"); if(PUNIT.has(U) || /^\d+(MM|CM|MT|KG|GR|LT)$/i.test(w)) return w.toLowerCase();
+    if(/\d/.test(w) || !/[aeıioöuüAEIİOÖUÜ]/.test(w)) return w; return w.toLocaleLowerCase("tr-TR"); }).join(" ");
+  return s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
+}
+const prFirm = s => s ? s.split(" ").map(w => /[aeıioöuüAEIİOÖUÜ]/.test(w) && w.length>2 ? w.charAt(0).toLocaleUpperCase("tr-TR") + w.slice(1).toLocaleLowerCase("tr-TR") : w).join(" ") : "";
+const prBad = s => !/^C \d\d\/\d\d/.test(s) && (/;|\.\.|[ÂâÎî]|[ıIl]o{2}|^\W*\d'|^r[iı]j/i.test(s) || (s.split("(").length !== s.split(")").length && !/\($/.test(s.trim())) || (s.match(/\p{L}/gu)||[]).length < 3);
+const prPer = g => g.unit ? ` <small>/ ${esc(g.unit)}</small>` : "";
+
+async function pricesLoad(my){
+  setCounts(null); rows=[]; view=[]; renderList(); preview(null); prog(null); setCount("");
+  const E = $("#extra");
+  if(!E.querySelector(".pr")){
+    PR.open = null; PR.firm = null;
+    E.innerHTML = `<div class="pr"><div id="prTop"><h2>Bunu en son kaça almıştık?</h2><p class="lead">Malzemeyi yazın; fatura ve tekliflerinizdeki son fiyatı, firmayı ve tarihi görün.</p>
+      <div class="prs">${svg("search")}<input id="prQ" placeholder="Örneğin: demir, beton, kablo ya da firma adı" autocomplete="off" spellcheck="false" value="${esc(PR.q)}"></div></div><div id="prB"><p class="lead">Fiyatlar yükleniyor…</p></div></div>`;
+    let tm; $("#prQ").oninput = e => { PR.q = e.target.value; PR.firm = null; clearTimeout(tm); tm = setTimeout(() => pricesFetch(sid), 180); };
+    $("#prQ").focus();
+  }
+  while(my===sid){ if(!await pricesFetch(my)) break; await new Promise(r => setTimeout(r, 2500)); }
+}
+async function pricesFetch(my){
+  let r; try { r = await api("/api/prices", {q:PR.q}, "prices", 30000); } catch(e){ if(e.message!=="iptal" && my===sid && $("#prB")) $("#prB").textContent = "Fiyatlar getirilemedi: " + e.message; return e.message==="iptal"; }
+  if(my!==sid || S.preset!=="prices" || !$("#prB")) return false;
+  if(!(r.state.running && PR.open)){ PR.res = r; pricesDraw(); }
+  return r.state.running;
+}
+function prRow(g, firm=true){
+  const b = g.buys[0], P = g.buys.map(x=>x.price), lo = Math.min(...P), hi = Math.max(...P);
+  const sub = [firm ? (prFirm(b.firm) || "Firma okunamadı") : "", firm ? prDay(b.t) : ""].filter(Boolean).join(" · ");
+  const price = g.mixed ? `${prMoney(lo,g.cur).replace(/ \S+$/,"")} – ${prMoney(hi,g.cur)}` : prMoney(b.price,g.cur);
+  return `<button class="prrow" data-g="${g.id}"><span class="a"><b>${esc(prName(g.name))}</b>${sub?`<small>${esc(sub)}</small>`:""}</span><span class="p">${price}${prPer(g)}${g.mixed?`<small class="nl">farklı çeşitleri var</small>`:""}</span></button>`;
+}
+function prCard(g){
+  const b = g.buys[0], o = g.buys.find(x=>x.t===g.prev), up = g.pct>0;
+  return `<button class="prcard ${up?"up":"dn"}" data-g="${g.id}"><b>${esc(prName(g.name))}</b><span class="big">${prMoney(b.price,g.cur)}${prPer(g)}</span>
+    <span class="tag">${up?"▲":"▼"} ${prPc(g.pct)} ${up?"zamlandı":"ucuzladı"}</span><small>${esc(prDay(g.prev))} tarihinde ${prMoney(o?o.price:b.price/(1+g.pct/100),g.cur)} idi</small><small>Son fiyat: ${esc([prFirm(b.firm),prDay(b.t)].filter(Boolean).join(", "))}</small></button>`;
+}
+function pricesDraw(){
+  const r = PR.res, B = $("#prB"), top = $("#prTop"), g0 = PR.open && r.items.find(x=>x.id===PR.open);
+  top.style.display = g0 ? "none" : "";
+  if(g0){ priceDetail(g0); return; }
+  PR.open = null;
+  const run = r.state.running ? `<p class="prrun">${svg("refresh")}Belgeleriniz okunuyor${r.state.total?`: ${fmtNum(r.state.done)} / ${fmtNum(r.state.total)}`:""}. İlk seferde birkaç dakika sürer, bulunanlar aşağıya eklenir.</p>` : "";
+  const good = r.items.filter(g=>!prBad(g.name)), bad = r.items.filter(g=>prBad(g.name));
+  let h = "";
+  const sec = (t, n, body) => `<section><h4>${t}${n?` <i>${fmtNum(n)}</i>`:""}</h4>${body}</section>`;
+  if(PR.q.trim()){
+    h = r.items.length ? sec("Bulunanlar", r.items.length, `<div class="prlist">${[...good,...bad].map(g=>prRow(g)).join("")}</div>`)
+      : `<p class="prnone">“${esc(PR.q)}” için fiyat bulunamadı.<br><small>Daha kısa yazmayı deneyin. Bazı taranmış belgelerdeki fiyatlar okunamamış olabilir.</small></p>`;
+  } else {
+    const chg = good.filter(g=>g.pct!=null && Math.abs(g.pct)>=1).sort((a,b)=>Math.abs(b.pct)-Math.abs(a.pct)), same = good.filter(g=>g.pct!=null && Math.abs(g.pct)<1), rest = good.filter(g=>g.pct==null).sort((a,b)=>b.buys[0].t-a.buys[0].t);
+    if(chg.length) h += sec("Fiyatı değişenler", chg.length, `<div class="prcards">${chg.slice(0,PR.all.has("chg")?999:6).map(prCard).join("")}</div>${chg.length>6&&!PR.all.has("chg")?`<button class="prmore" data-all="chg">Hepsini göster</button>`:""}`);
+    if(same.length) h += sec("Fiyatı aynı kalanlar", same.length, `<div class="prlist">${same.map(g=>prRow(g)).join("")}</div>`);
+    const F = new Map(); rest.forEach(g => { const b = g.buys[0], k = (b.firm ? b.firm.toLocaleLowerCase("tr-TR").slice(0,9) : b.path) + "|" + prDay(b.t); if(!F.has(k)) F.set(k, []); F.get(k).push(g); });
+    if(F.size) h += sec("Son belgelerdeki fiyatlar", 0, [...F].map(([k,L]) => { const b = L[0].buys[0], all = PR.all.has(k);
+      return `<div class="prlist"><div class="prhd"><b>${esc(prFirm(b.firm)||"Firma okunamadı")}</b><span>${prDay(b.t)}</span></div>${(all?L:L.slice(0,3)).map(g=>prRow(g,false)).join("")}${L.length>3?`<button class="prmore" data-all="${esc(k)}">${all?"Daha az göster":`${L.length-3} kalem daha göster`}</button>`:""}</div>`; }).join(""));
+    if(bad.length) h += `<details class="prdet"><summary>Adı net okunamayan ${bad.length} kalem</summary><div class="prlist">${bad.map(g=>prRow(g)).join("")}</div></details>`;
+    if(!r.items.length && !r.state.running) h = `<p class="prnone">Henüz fiyat bulunamadı.<br><small>Fatura, teklif ve siparişleriniz okundukça burada görünür.</small></p>`;
+  }
+  if(r.hidden.length) h += `<details class="prdet"><summary>Hesaba katılmayan ${r.hidden.length} belge</summary>${r.hidden.map((x,i)=>`<div class="prhid"><span title="${esc(x.path)}">${esc(x.path.split("\\").pop())}</span><button class="btn" data-un="${i}">Hesaba kat</button></div>`).join("")}</details>`;
+  if(r.items.length) h += `<p class="prfoot">${fmtNum(r.docs)} belgeden okundu. Fiyatlar belgede yazdığı gibidir, genelde KDV hariçtir.</p>`;
+  const keep = [...B.querySelectorAll("details")].map(d=>d.open && d.querySelector("summary").textContent.slice(0,9)).filter(Boolean);
+  B.innerHTML = run + h;
+  B.querySelectorAll("details").forEach(d => { if(keep.includes(d.querySelector("summary").textContent.slice(0,9))) d.open = true; });
+  B.querySelectorAll("[data-g]").forEach(x => x.onclick = () => { PR.open = x.dataset.g; PR.offer = ""; PR.y = $("#extra").scrollTop; pricesDraw(); $("#extra").scrollTop = 0; });
+  B.querySelectorAll("[data-all]").forEach(x => x.onclick = () => { const k = x.dataset.all; PR.all.has(k) ? PR.all.delete(k) : PR.all.add(k); pricesDraw(); });
+  B.querySelectorAll("[data-un]").forEach(x => x.onclick = async () => { await api("/api/prices/off", {path:r.hidden[+x.dataset.un].path, undo:true}); pricesFetch(sid); });
+}
+function priceChart(g){
+  const B = [...g.buys].reverse(), P = B.map(b=>b.price), lo = Math.min(...P), hi = Math.max(...P), t0 = B[0].t, t1 = B[B.length-1].t;
+  if(new Set(B.map(b=>prDay(b.t))).size<3 || g.mixed || hi===lo) return "";
+  const X = t => 20 + (t-t0)/(t1-t0)*560, Y = v => 100 - (v-lo)/(hi-lo)*66;
+  return `<svg class="ch" viewBox="0 0 600 146" role="img" aria-label="Fiyat geçmişi"><polyline points="${B.map(b=>`${X(b.t).toFixed(1)},${Y(b.price).toFixed(1)}`).join(" ")}"/>${B.map(b=>`<circle cx="${X(b.t).toFixed(1)}" cy="${Y(b.price).toFixed(1)}" r="4.5"><title>${prDay(b.t)}: ${prMoney(b.price,g.cur)}</title></circle>`).join("")}
+    <text x="20" y="${Y(B[0].price)+(B.find(b=>b.price!==B[0].price).price>B[0].price?20:-12)}">${prMoney(B[0].price,g.cur)}</text><text x="580" y="${Y(B[B.length-1].price)+([...B].reverse().find(b=>b.price!==B[B.length-1].price).price>B[B.length-1].price?20:-12)}" text-anchor="end">${prMoney(B[B.length-1].price,g.cur)}</text><text class="m" x="20" y="142">${prDay(t0)}</text><text class="m" x="580" y="142" text-anchor="end">${prDay(t1)}</text></svg>`;
+}
+function priceDetail(g){
+  const L = [];  // ayni belgede ayni fiyattan birden cok satir: tek satirda topla
+  g.buys.forEach(b => { const x = L.find(y=>y.path===b.path && y.price===b.price && y.t===b.t); x ? x.q += b.q : L.push({...b}); });
+  const b0 = g.buys[0], best = [...g.buys].sort((a,b)=>a.price-b.price)[0], multi = g.buys.length>1 && !g.mixed && best.price < b0.price*0.995, o = g.buys.find(x=>x.t===g.prev);
+  const say = g.mixed ? "Belgelerde aynı adla farklı fiyatlar var; ölçüsü ya da çeşidi farklı ürünler olabilir. Aşağıdaki listeden doğru olanı bulun."
+    : g.pct==null ? "Bu malzemenin tek kaydı var; karşılaştıracak eski bir fiyat yok." : Math.abs(g.pct)<1 ? "Fiyatı önceki kayıtla aynı."
+    : `${prDay(g.prev)} tarihinde ${prMoney(o.price,g.cur)} idi. O zamandan beri <span class="${g.pct>0?"prup":"prdn"}">${prPc(g.pct)} ${g.pct>0?"zamlandı":"ucuzladı"}</span>.`;
+  $("#prB").innerHTML = `<button class="btn" id="prBack">‹ Listeye dön</button><div class="prdt"><h2>${esc(prName(g.name))}</h2>
+    ${g.mixed?"":`<div class="prbig">${prMoney(b0.price,g.cur)}${prPer(g)}</div><p class="lead">Son fiyat: ${esc([prFirm(b0.firm)||"firma okunamadı",prDay(b0.t)].join(", "))}</p>`}
+    <p class="prsay">${say}${multi?` En düşük fiyat: ${prMoney(best.price,g.cur)}${best.firm?` (${esc(prFirm(best.firm))})`:""}, ${prDay(best.t)}.`:""}</p>
+    ${g.mixed?"":`<div class="prq"><label for="prO"><b>Yeni teklif aldınız mı?</b> Birim fiyatı yazın, pahalı mı ucuz mu söyleyeyim.</label><div><input id="prO" inputmode="decimal" autocomplete="off" placeholder="Örneğin ${(b0.price*1.05).toLocaleString("tr-TR",{maximumFractionDigits:2})}" value="${esc(PR.offer)}"><span>${PCUR[g.cur]||g.cur}${g.unit?" / "+esc(g.unit):""}</span><strong id="prR"></strong></div></div>`}
+    ${priceChart(g)}<h4>${L.length>1?`Tüm kayıtlar <i>${L.length}</i>`:"Kayıt"}</h4><div class="prlist">${L.map((b,i)=>`<div class="prbuy"><span class="a"><b>${prDay(b.t)}</b><small>${esc([prFirm(b.firm)||"Firma okunamadı",`${b.q.toLocaleString("tr-TR")} ${g.unit||"birim"}`].join(" · "))}</small></span><span class="p">${prMoney(b.price,g.cur)}${prPer(g)}</span><button class="btn" data-po="${i}" title="${esc(b.path)}">${svg("open")}Belgeyi aç</button><button class="prx" data-px="${i}" title="Örnek ya da yanlış bir belgeyse hesaba katılmaz; geri alabilirsiniz">Hesaba katma</button></div>`).join("")}</div>
+    <p class="prfoot">Belgedeki yazılışı: ${esc(g.name)}</p></div>`;
+  $("#prBack").onclick = () => { PR.open = null; pricesDraw(); $("#extra").scrollTop = PR.y||0; };
+  const calc = () => { const R = $("#prR"); if(!R) return; const v = parseFloat(PR.offer.trim().replace(/\.(?=\d{3}(\D|$))/g,"").replace(",",".")); if(!(v>0)){ R.innerHTML = ""; return; }
+    const p = (v/b0.price-1)*100; R.innerHTML = Math.abs(p)<0.05 ? "Son fiyatla aynı" : p>0 ? `<span class="prup">Son fiyattan ${prPc(p)} pahalı</span>` : `<span class="prdn">Son fiyattan ${prPc(p)} ucuz</span>`; };
+  calc(); const O = $("#prO"); if(O) O.oninput = e => { PR.offer = e.target.value; calc(); };
+  $("#prB").querySelectorAll("[data-po]").forEach(a => a.onclick = async () => { const q = await api("/api/open", {paths:[L[+a.dataset.po].path]}); if(q.errors && q.errors.length) toast(q.errors[0]); });
+  $("#prB").querySelectorAll("[data-px]").forEach(a => a.onclick = async () => { const path = L[+a.dataset.px].path; await api("/api/prices/off", {path}); pricesFetch(sid); toast("Belge hesaba katılmıyor", async () => { await api("/api/prices/off", {path, undo:true}); pricesFetch(sid); }); });
+}
+
+/* ---------------- toplanti cantasi */
+function meetView(s){
+  const M = s.meets || [], st = s.state || {}, m = M.find(x=>x.key===s.sel), E = $("#extra");
+  if(!st.read || !m){
+    E.innerHTML = `<div class="mt"></div>`; E.classList.remove("on");
+    showEmpty(!st.read ? "mtclosed" : "nomeet"); setCount(!st.read ? "Takvim okunamadı" : "Yaklaşan toplantı yok"); return; }
+  const open = m.todo.filter(t=>!t.done).length, old = st.msg==="closed" && Date.now()/1000 - st.read > 3600;
+  E.innerHTML = `<div class="mt">${M.length>1?`<div class="mttabs">${M.map((x,i)=>`<button data-mt="${i}" class="${x===m?"on":""}" title="${esc(x.s)}"><small>${esc(x.when)}</small><span>${esc(x.s)}</span></button>`).join("")}</div>`:""}
+    <div class="mthead"><b>${esc(m.s)}</b><span>${esc(m.when)}${m.now?" · şu an sürüyor":""}${m.loc?" · "+esc(m.loc):""}</span>${m.guess?`<i title="Takviminizde henüz davet yok. Bu toplantı aynı gün ve saatte ${m.seen} kez yapıldığı için bekleniyor.">Tahmini: davet henüz gelmedi</i>`:""}</div>
+    <div class="mtwho">${m.names.length?`${m.guess?"Geçen seferki katılımcılar: ":""}${esc(m.names.join(", "))}${m.n_names>m.names.length?` +${m.n_names-m.names.length}`:""}`:"Katılımcı yok"}${old?` · Takvim en son ${fmtTime(st.read)} okundu (Outlook kapalı)`:""}</div>
+    ${m.todo.length?`<div class="mttodo"><b>Son tutanakta yapılması kararlaştırılanlar${open?` (${open})`:" — hepsi tamam"}</b>${m.todo.map((t,i)=>`<label class="${t.done?"done":""}"><input type="checkbox" data-td="${i}" ${t.done?"checked":""}><span>${t.this?`<em>Bu toplantı için</em>`:""}${t.me?`<em>Adınız geçiyor</em>`:""}${t.run>1?`<em>${t.run} tutanaktır duruyor</em>`:""}${esc(t.text)}</span></label>`).join("")}</div>`:""}
+    <div class="rdact">${m.minutes?`<button class="btn" id="mtMin">${svg("open")}Tutanağı aç</button>`:""}${rows.length?`<button class="btn" id="mtCopy" title="Bir klasöre, e-postaya ya da USB belleğe yapıştırabilirsiniz">${svg("copy")}Tüm dosyaları kopyala</button><button class="btn" id="mtPhone">${svg("phone")}Telefona gönder</button>`:""}</div></div>`;
+  E.querySelectorAll("[data-mt]").forEach(b => b.onclick = () => { S.mt = M[+b.dataset.mt].key; search(); });
+  E.querySelectorAll("[data-td]").forEach(b => b.onchange = async () => { await api("/api/radar/off", {key:m.todo[+b.dataset.td].key, undo:!b.checked}); S.mt = m.key; search(); });
+  const on = (id, f) => { const b = $(id); if(b) b.onclick = f; };
+  on("#mtMin", async () => { const q = await api("/api/open", {paths:[m.minutes.path]}); if(q.errors && q.errors.length) toast(q.errors[0]); });
+  on("#mtCopy", async () => { const q = await api("/api/copyfiles", {paths:rows.map(r=>r.path)}, null, 30000); toast(q.error || `${rows.length} dosya kopyalandı — istediğiniz yere yapıştırın (Ctrl+V)`); });
+  on("#mtPhone", () => phoneSend(rows));
+  if(!rows.length) showEmpty("mtnofile");
+  setCount(rows.length ? `${fmtNum(rows.length)} dosya bu toplantı için hazırlandı` : "Bu toplantı için dosya bulunamadı");
 }
 
 /* ---------------- akilli arama: neyin anlasildigini goster */
@@ -1220,11 +2066,12 @@ function spacePreview(x){
     const d = spaceData || {};
     P.innerHTML = `<div class="pvh"><div class="badge k-app" style="width:48px;height:48px">${svg("pie")}</div><h3>Disk alanı</h3>
       <div class="kv">${d.path?`<span>Klasör</span><span>${esc(d.path)}</span><span>Toplam</span><span>${fmtSize(d.total)}</span>`:"<span>Bilgi</span><span>Bir diske ya da klasöre tıklayarak içine girin; en çok yer kaplayanlar en üstte.</span>"}</div>
-      ${d.path?`<div class="acts"><button class="btn pri" id="spOpen">${svg("folder")}Klasörü aç</button></div>`:""}</div>
+      ${d.path?`<div class="acts"><button class="btn pri" id="spOpen">${svg("folder")}Klasörü aç</button><button class="btn" id="spCal" title="Bu klasörü Outlook takviminize ekler (ör. temizlik günü)">${svg("cal")}Takvime ekle</button></div>`:""}</div>
       ${d.types && d.types.length ? `<div class="types">${(() => { const mx = Math.max(1, ...d.types.map(t=>t[1])); const C = Object.fromEntries(TYPES.map(t=>[t[0], t[2]]));
           const L = Object.fromEntries(TYPES.map(t=>[t[0], t[1]])); return d.types.slice(0,9).map(([k,sz,n]) => `<div class="tr" title="${fmtNum(n)} dosya"><span>${esc(L[k]||"Diğer")}</span><div class="tb"><i style="width:${Math.max(2,sz/mx*100).toFixed(1)}%;background:${C[k]||"#98a2b3"}"></i></div><span>${fmtSize(sz)}</span></div>`).join(""); })()}</div>` : ""}
       <div class="pvb"><div class="note">${svg("big")}Yer açmak için: büyük klasörlere girin, gereksiz dosyayı seçip “Çöpe at” deyin. Çöpe atılanlar Geri Dönüşüm Kutusu'ndan geri alınabilir.</div></div>`;
     const o = $("#spOpen"); if(o) o.onclick = () => api("/api/open", {paths:[d.path]});
+    const k = $("#spCal"); if(k) k.onclick = () => calOpen([{path:d.path, name:d.path.split("\\").filter(Boolean).pop() || d.path, dir:true}]);
     return;
   }
   const r = {path:x.path, name:x.name, dir:false, size:x.size, ext:(x.name.split(".").pop()||"").toLowerCase(), kind:KIND_JS(x.name), folder:spaceData.path, del:false};
@@ -1265,13 +2112,14 @@ function rowHTML(r, i){
   if(r.was) loc = `<span class="pill ok">${r.renamed?"Adı değişmiş":"Taşınmış"}</span>${esc(r.folder)} <span style="opacity:.7">· eskiden: ${esc(r.was)}${r.renamed?" / "+esc(r.was_name):""}</span>`;
   if(r.lost) loc = `<span class="pill">Kayıp · ${fmtTime(r.gone_t)}</span>son görüldüğü yer: ${esc(r.folder)}`;
   if(r.target) loc = `<span class="pill">Bozuk</span>gösterdiği yer: ${esc(r.target)}`;
-  if(r.note) loc = `<span class="pill">${esc(r.note)}</span>${esc(r.folder)}`;
+  if(r.note){ const nc = S.preset==="kvkk" ? "" : r.radar ? (r.radar.type==="iban" ? "" : "warn") : r.ddl ? (r.ddl.days<0 ? "" : r.ddl.days<=7 ? "warn" : "info") : "info";
+    loc = `<span class="pill ${nc}">${esc(r.note)}</span>${esc(r.folder)}`; }
   const rev = r.wev || r.ev;
   if(rev && !r.note && !r.lost && !r.target && r.grp === undefined && !r.was) loc = `${evLabel(rev)} · ${loc}`;
   if(r.due) loc = `<span class="remi${r.due*1000<=Date.now()?" late":""}">⏰ ${r.rep?"↻ ":""}${fmtDue(r.due)}${r.rtext?": "+esc(r.rtext):""}</span> · ${loc}`;
   if(r.unote) loc = `<span class="unotei">${r.by_note?"Notunda geçiyor":"Not"}: ${hl(r.unote, nameWords)}</span> · ${loc}`;
   return head + `<div class="row${r.del?" del":""}${selSet.has(i)?" sel":""}" data-i="${i}">${badge(r)}
-    <div style="min-width:0"><div class="nm">${r.star?`<span class="st">★</span>`:""}${hl(r.name, nameWords)}${(r.tags||[]).slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div><div class="sub" title="${esc(r.del?r.orig:r.path)}">${loc}</div></div>
+    <div style="min-width:0"><div class="nm">${r.star?`<span class="st">★</span>`:""}${hl(r.name, nameWords)}${r.ddl&&r.ddl.cal?`<span class="tag calt${r.ddl.cal.changed?" chg":""}" title="${r.ddl.cal.changed?"Belgedeki tarih değişmiş; takvimi güncelleyin":"Outlook takviminde: "+calWhen(r.ddl.cal)}">📅 ${r.ddl.cal.changed?"tarih değişti":"takvimde"+(r.ddl.cal.tm?" "+r.ddl.cal.tm:"")}</span>`:r.calm&&!r.del?`<span class="tag calt" title="Outlook takviminde">📅 ${calWhen(r.calm)}</span>`:""}${(r.tags||[]).slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div><div class="sub" title="${esc(r.del?r.orig:r.path)}">${loc}</div></div>
     <div class="mt"><b>${when}</b>${size}</div></div>`;
 }
 function more(){
@@ -1338,10 +2186,16 @@ function showEmpty(kind){
   // ust panel (zaman tuneli takvimi, klasor karsilastirma) aciksa mesaj onun ALTINDA baslasin;
   // yoksa mesaj katmani takvimin ustunu kapatip tiklamalari yutuyordu (pencere donmus gibi gorunuyordu)
   const X = $("#extra"); E.style.top = (X.classList.contains("on") ? X.offsetHeight : 0) + "px";
+  const T = (a, ic, t, d, n, cls) => `<div class="tip ${cls||""}" data-a="${a}"><b>${svg(ic)}${t}${n?`<em>${fmtNum(n)}</em>`:""}</b><span>${d}</span></div>`;
   const tips = `<div class="tips">
-    <div class="tip" data-a="opened"><b>${svg("clock")}Son açtıklarım</b><span>Dün açtığım o dosya neydi?</span></div>
-    <div class="tip" data-a="content"><b>${svg("inside")}İçinde ara</b><span>Adını değil, içindeki bir kelimeyi hatırlıyorum</span></div>
-    <div class="tip" data-a="deleted"><b>${svg("bin")}Silinenler</b><span>Yanlışlıkla sildiğim dosyayı geri getir</span></div></div>`;
+    ${T("opened","clock","Son açtıklarım","Dün açtığım o dosya neydi?")}
+    ${T("content","inside","İçinde ara","Adını değil, içindeki bir kelimeyi hatırlıyorum")}
+    ${T("deleted","bin","Silinenler","Yanlışlıkla sildiğim dosyayı geri getir")}
+    ${T("dues","hourglass","Vadeler ve süreler","Vadesi, bitişi ya da geçerliliği yaklaşan belgeler", lastDuesN, lastDuesN?"hot":"")}
+    ${T("reminders","bell","Hatırlatmalar","Zamanı gelen ve yaklaşan hatırlatmalar", lastDue, lastDue?"hot":"")}
+    ${T("firms","firm","Firma dosyası","Bir firmanın teklif, fatura, sözleşme ve yazışmaları")}
+    ${T("recon","recon","Fatura ve mutabakat","Mükerrer fatura kontrolü ve cari mutabakat")}
+    ${T("timeline","cal","Zaman tüneli","Hangi gün hangi işle uğraştım, rapor al")}</div>`;
   const M = {
     start:[ "search","Ne arıyorsunuz?","Dosya veya klasör adından bir parça yazın. Kelime sırası, büyük-küçük harf ve Türkçe karakterler önemli değil.", tips],
     none:["search","Hiçbir şey bulunamadı","Şunları deneyebilirsiniz:",`<ul><li>Daha kısa ya da farklı bir kelime yazın</li><li>Tarih, boyut ve konum filtrelerini kaldırın</li><li>Üstteki <b>İçinde</b> düğmesiyle belgelerin içinde arayın</li><li><b>Seçenekler</b>'den “Klasör adlarında da ara”yı açın</li></ul>`],
@@ -1363,6 +2217,18 @@ function showEmpty(kind){
     dtbusy:["doctype","Belgeler inceleniyor…","Her belgenin içeriğine bakılıp türü (fatura, irsaliye, teklif, sözleşme, bordro, dekont, ekstre…) belirleniyor. İlk seferde birkaç dakika sürebilir; sonra yeni belgeler kendiliğinden eklenir. Belgeler internete gönderilmez.",""],
     nodt:["doctype","Bu türde belge bulunamadı","Belge türü, belgenin içindeki ifadelere (ör. “fatura no”, “ETTN”, “sevk irsaliyesi”, “işbu sözleşme”) ve dosya adına bakılarak belirlenir; emin olunamayan belgeler sınıflandırılmaz.",""],
     kvbusy:["shield","Belgeler kişisel veri için taranıyor…","TC kimlik, IBAN, kredi kartı, telefon ve e-posta aranıyor. TC kimlik, IBAN ve kart numaralarının kontrol haneleri doğrulanır; rastgele sayılar sayılmaz. Hiçbir şey internete gönderilmez.",""],
+    mailintro:["mail","E-posta eklerinizi Neredeydi'de görün","Masaüstü Outlook'a gelen Word, Excel ve PDF ekleri Belgeler\\E-posta ekleri klasörüne kopyalanır. Sonra adlarında ve içlerinde arayabilir, vadelerini ve firmalarını görebilirsiniz. Her şey bu bilgisayarda kalır.",""],
+    nomail:["mail","Henüz alınmış ek yok","Ekler alınıyorsa birkaç saniye içinde burada görünür. Outlook kapalıysa açın ya da yukarıdan “Şimdi al”a basın.",""],
+    mtbusy:["bag","Takviminiz okunuyor","Yaklaşan toplantılarınız bulunuyor; birkaç saniye sürer.",""],
+    mtclosed:["bag","Takviminize ulaşılamadı","Klasik Outlook'u açıp yeniden deneyin. Neredeydi Outlook'u kendisi açmaz; takviminizi yalnızca okur, değiştirmez.",""],
+    nomeet:["bag","Önümüzdeki 14 günde toplantı yok","Outlook takviminize katılımcılı bir toplantı eklendiğinde gereken dosyalar burada kendiliğinden toplanır.",""],
+    mtnofile:["bag","Bu toplantı için dosya bulunamadı","Katılımcılarla paylaştığınız e-posta ekleri ve adı toplantı konusuna uyan dosyalar burada görünür.",""],
+    noradar:["radar","Şu an dikkat etmeniz gereken bir şey yok","Neredeydi arka planda bakmaya devam ediyor: gönderdikten sonra değiştirdiğiniz dosyalar, size yenisi gelen belgeler, IBAN'ı değişen tedarikçiler ve ikiye bölünmüş çalışmalar burada belirir.",""],
+    dubusy:["hourglass","Belgelerdeki son tarihler bulunuyor…","Faturalardaki vade tarihleri, sözleşmelerin bitiş tarihleri, tekliflerin ve belgelerin geçerlilik süreleri aranıyor. “Süresi 1 yıldır”, “15 gün geçerlidir” gibi ifadelerden de tarih hesaplanır. İlk seferde birkaç dakika sürebilir.",""],
+    nodue:["hourglass","Yaklaşan son tarih yok","Okunan belgelerde önümüzdeki 3 yıl içinde dolacak (ya da son 60 günde geçmiş) bir vade, bitiş ya da geçerlilik tarihi bulunamadı.",""],
+    fmbusy:["firm","Belgelerde geçen firmalar bulunuyor…","Belgelerin içinde “A.Ş.”, “Ltd. Şti.” gibi eklerle biten şirket unvanları ve yanlarındaki vergi numaraları aranıyor. İlk seferde birkaç dakika sürebilir; sonra anında açılır.",""],
+    fmpick:["firm","Bir firma seçin","Yukarıdan bir firmaya tıklayın ya da adını yazın: o firmayla ilgili teklif, sipariş, fatura, sözleşme ve yazışmaların hepsi tarih sırasıyla burada listelenir.",""],
+    nofirm:["firm","Bu firmayla ilgili belge bulunamadı","Adın farklı bir yazılışını deneyin (ör. yalnızca ilk kelime) ya da vergi numarasını yazın.",""],
     nokvkk:["shield","Kişisel veri içeren dosya bulunamadı","Okunan belgelerin hiçbirinde doğrulanmış TC kimlik, IBAN ya da kart numarası yok.",""],
     norem:["bell","Hatırlatma yok","Bir dosyayı seçin, sağdaki “+ Hatırlat”a basın: “Yarın”, “Gelecek hafta” ya da bir tarih seçin. Zamanı gelince Neredeydi size hatırlatır (uygulama açıkken) ve dosya burada en üstte durur.",""],
     nonotes:["note","Henüz hiçbir dosyaya not yazmadınız","Bir dosyayı seçin, sağdaki “+ Not ekle”ye basın: “Ödendi”, “Ahmet Bey'e gönderildi”, “Asıl sözleşme bu” gibi. Notlar burada toplanır ve aramada da bulunur — notunda geçen kelimeyi yazmanız yeter.",""],
@@ -1390,10 +2256,10 @@ function showPreview(){ stopMedia(); const s=selected(); if(s.length===1) previe
 function previewMulti(s){
   const total = s.reduce((a,r)=>a+(r.size>0?r.size:0),0);
   $("#pv").innerHTML = `<div class="pvh"><h3>${fmtNum(s.length)} öğe seçildi</h3><div class="kv"><span>Toplam boyut</span><span>${fmtSize(total)}</span></div>
-   <div class="acts"><button class="btn pri" data-a="open">${svg("open")}Hepsini aç</button><button class="btn" data-a="copyfile">${svg("clip")}Dosyaları kopyala</button><button class="btn" data-a="copy">${svg("copy")}Yolları kopyala</button>
+   <div class="acts"><button class="btn pri" data-a="open">${svg("open")}Hepsini aç</button>${s.some(r=>!r.del)?`<button class="btn" data-a="cal" title="Seçilenleri Outlook takviminize ekler; önce başlık, tarih ve saatleri görür, düzeltebilirsiniz">${svg("cal")}Takvime ekle</button>`:""}<button class="btn" data-a="copyfile">${svg("clip")}Dosyaları kopyala</button>${s.some(r=>!r.dir&&!r.del)?`<button class="btn" data-a="phone" title="Aynı Wi-Fi'deki telefona QR kodla gönderir; kablo, e-posta ya da WhatsApp gerekmez">${svg("phone")}Telefona gönder</button>`:""}<button class="btn" data-a="copy">${svg("copy")}Yolları kopyala</button>
    ${s.some(r=>!r.del)?`<button class="btn danger" data-a="trash">${svg("trash")}Çöpe at</button>`:""}
    ${s.some(r=>r.del)?`<button class="btn" data-a="restore">${svg("undo")}Geri yükle</button>`:""}</div>
-   ${s.some(r=>!r.del)?`<div class="acts"><button class="btn" data-a="mail" title="Seçili dosyaları ekleyerek yeni bir Outlook e-postası açar; göndermeyi siz yaparsınız">${svg("mail")}E-postayla gönder</button><button class="btn" data-a="print" title="Varsayılan yazıcıya gönderir">${svg("printer")}Yazdır</button><button class="btn" data-a="zip" title="Seçilenleri tek bir ZIP dosyasında toplar (İndirilenler'e) ve panoya kopyalar: WhatsApp/e-postada Ctrl+V">${svg("zip")}ZIP yap</button><button class="btn" data-a="gather" title="Seçilenleri bir klasöre kopyalar ya da taşır">${svg("gather")}Bir klasörde topla</button><button class="btn" data-a="rename" title="Hepsinin adını birlikte değiştirin; önce nasıl olacağını görürsünüz">${svg("rename")}Yeniden adlandır</button>${s.filter(r=>!r.del&&r.ext==="pdf").length>1?`<button class="btn" data-a="merge" title="Seçili PDF'leri listedeki sırayla tek PDF yapar">${svg("merge")}PDF'leri birleştir</button>`:""}${canCompare(s)?`<button class="btn" data-a="cmpdocs" title="İki belgede neyin eklendiğini, silindiğini, değiştiğini gösterir">${svg("diff")}Farklarını göster</button>`:""}${s.some(isConvImg)?`<button class="btn" data-a="imgpdf" title="Seçili resimleri (ör. telefonla çekilmiş belge fotoğrafları) tek PDF yapar">${svg("imgpdf")}Resimlerden PDF yap</button><button class="btn" data-a="shrink" title="WhatsApp / e-posta için küçük kopyalarını yapar; asılları değişmez">${svg("shrink")}Resimleri küçült</button>`:""}</div>`:""}</div>`;
+   ${s.some(r=>!r.del)?`<div class="acts"><button class="btn" data-a="mail" title="Seçili dosyaları ekleyerek yeni bir Outlook e-postası açar; göndermeyi siz yaparsınız">${svg("mail")}E-postayla gönder</button><button class="btn" data-a="print" title="Varsayılan yazıcıya gönderir">${svg("printer")}Yazdır</button><button class="btn" data-a="zip" title="Seçilenleri tek bir ZIP dosyasında toplar (İndirilenler'e) ve panoya kopyalar: WhatsApp/e-postada Ctrl+V">${svg("zip")}ZIP yap</button><button class="btn" data-a="gather" title="Seçilenleri bir klasöre kopyalar ya da taşır">${svg("gather")}Bir klasörde topla</button><button class="btn" data-a="rename" title="Hepsinin adını birlikte değiştirin; önce nasıl olacağını görürsünüz">${svg("rename")}Yeniden adlandır</button>${s.filter(r=>!r.del&&r.ext==="pdf").length>1?`<button class="btn" data-a="merge" title="Seçili PDF'leri listedeki sırayla tek PDF yapar">${svg("merge")}PDF'leri birleştir</button>`:""}${canCompare(s)?`<button class="btn" data-a="cmpdocs" title="İki belgede neyin eklendiğini, silindiğini, değiştiğini gösterir">${svg("diff")}Farklarını göster</button>`:""}${canRecon(s)?`<button class="btn" data-a="recon" title="İki fatura listesini / cari ekstreyi belge numarasına göre eşleştirir: eşleşen, tutarı farklı, yalnızca bir tarafta olan">${svg("recon")}Mutabakat yap</button>`:""}${s.some(isConvImg)?`<button class="btn" data-a="imgpdf" title="Seçili resimleri (ör. telefonla çekilmiş belge fotoğrafları) tek PDF yapar">${svg("imgpdf")}Resimlerden PDF yap</button><button class="btn" data-a="shrink" title="WhatsApp / e-posta için küçük kopyalarını yapar; asılları değişmez">${svg("shrink")}Resimleri küçült</button>`:""}</div>`:""}</div>`;
   bindActs();
 }
 function lostCard(r){
@@ -1409,6 +2275,9 @@ function lostCard(r){
   $("#lostFolder").onclick = async () => { const f = r.folder; const res = await api("/api/open", {paths:[f]}); if(res && res.errors && res.errors.length) toast("O klasör de artık yok"); };
 }
 function extraInfo(r, d){
+  const cb = $("#calBtn"), con = (d.dues||[]).filter(x=>x.cal);
+  if(cb && (con.length || d.calm)){ r.calm = r.calm || d.calm; const chg = con.some(x=>x.cal.changed); cb.className = "btn " + (chg?"calchg":"calon"); cb.lastChild.textContent = chg ? "Takvimi güncelle" : "Takvimde ✓";
+    if(chg) cb.title = "Belgedeki tarih, takvime eklendikten sonra değişmiş; takvimi güncelleyin"; }
   const kv = $("#pv .kv"); if(!kv) return;
   let h = "";
   if(d.photo){
@@ -1423,6 +2292,9 @@ function extraInfo(r, d){
   if(r.other) h += `<span>Yedekteki kopya</span><span>${esc(r.other)}</span>`;
   if(r.ev) h += `<span>Son işlem</span><span>${evLabel(r.ev)}</span>`;
   if(d.dtype) h += `<span>Belge türü</span><span><span class="tag">${esc(d.dtype)}</span></span>`;
+  if(d.mail) h += `<span>${d.mail.out?"E-posta ile gönderildi":"E-posta ile geldi"}</span><span><b>${esc(d.mail.out ? "→ " + (d.mail.to||"?") : (d.mail.from||"?"))}</b> · ${esc(d.mail.subject||"(konusuz)")}<br><small style="color:var(--muted)">${d.mail.received?new Date(d.mail.received*1000).toLocaleString("tr-TR",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"}):""}${d.mail.n>1?` · ${fmtNum(d.mail.n)} e-postada geldi`:""}</small> <a href="#" id="mailOpen">E-postayı aç</a></span>`;
+  (d.dues||[]).forEach((x,i) => { h += `<span>${esc(x.label)}</span><span class="pvdue ${x.days<0?"late":x.days<=7?"soon":""}"><b>${dueDate(x.due)}</b> · ${dueLeft(x.days)}${x.est?` <small title="${esc(x.snip)}">(tahmini)</small>`:""}
+    <button class="tagadd" data-duei="${i}" title="${esc(x.snip)}">⏰ Hatırlat</button></span>`; });
   if(d.kvkk && Object.keys(d.kvkk).length){ const TRK = {tc:"TC kimlik", iban:"IBAN", card:"kart numarası", phone:"telefon"};
     h += `<span>Kişisel veri</span><span style="color:var(--danger)">${Object.entries(d.kvkk).map(([k,[n,ex]])=>`${fmtNum(n)} ${TRK[k]}${ex?` <small style="color:var(--muted)">(ör. ${esc(ex)})</small>`:""}`).join(" · ")}</span>`; }
   if(d.office){ const o = d.office, dt = ts => new Date(ts*1000).toLocaleDateString("tr-TR", {day:"numeric", month:"long", year:"numeric"});
@@ -1434,6 +2306,8 @@ function extraInfo(r, d){
   if(r.runs) h += `<span>Açma sayısı</span><span>Neredeydi'den ${fmtNum(r.runs)} kez açtınız</span>`;
   if(!h) return;
   kv.insertAdjacentHTML("beforeend", h);
+  const mo = $("#mailOpen"); if(mo) mo.onclick = async e => { e.preventDefault(); const r2 = await api("/api/mail/open", {path:r.path}); toast(r2.error || "E-posta Outlook'ta açılıyor…"); };
+  kv.querySelectorAll("[data-duei]").forEach(b => b.onclick = () => dueRemind(r, d.dues[+b.dataset.duei]));
   const m = $("#mapGo"); if(m) m.onclick = e => { e.preventDefault(); api("/api/openmap", {lat:d.photo.lat, lon:d.photo.lon}); toast("Harita tarayıcıda açılıyor"); };
   const c = $("#srcCopy"); if(c) c.onclick = e => { e.preventDefault(); navigator.clipboard.writeText(d.src.url).then(()=>toast("İndirme adresi kopyalandı")); };
 }
@@ -1451,10 +2325,10 @@ async function preview(r){
   const starBtn = r.del ? "" : `<button class="starbtn${r.star?" on":""}" id="pvStar" title="${r.star?"Yıldızı kaldır":"Yıldızla (önemli dosyalarım)"}">${svg("star")}</button>`;
   P.innerHTML = `<div class="pvh"><div style="display:flex;justify-content:space-between;align-items:flex-start">${badge(r,true)}${starBtn}</div><h3>${esc(r.name)}</h3><div class="kv">${kv}${r.dir?"":`<span>Boyut</span><span>${fmtSize(r.size)}</span>`}</div>
     ${r.del?"":`<div class="tagrow" id="pvTags"></div><div id="pvNote"></div><div id="pvRem"></div>`}
-    <div id="pvWarn"></div>
-    <div class="acts">${acts}${r.del?"":`<button class="btn" data-a="copyfile" title="Dosyanın kendisini kopyalar: WhatsApp, e-posta ya da bir klasöre Ctrl+V ile yapıştırın">${svg("clip")}Dosyayı kopyala</button>`}<button class="btn" data-a="copy">${svg("copy")}Yolu kopyala</button>${r.del?"":`<button class="btn danger" data-a="trash" title="Geri Dönüşüm Kutusu'na gönderir (geri alınabilir)">${svg("trash")}Çöpe at</button>`}</div></div>
+    <div id="pvWarn"></div><div id="radarCard"></div>
+    <div class="acts">${acts}${r.del?"":`<button class="btn" data-a="copyfile" title="Dosyanın kendisini kopyalar: WhatsApp, e-posta ya da bir klasöre Ctrl+V ile yapıştırın">${svg("clip")}Dosyayı kopyala</button>${r.dir?"":`<button class="btn" data-a="phone" title="Aynı Wi-Fi'deki telefona QR kodla gönderir; kablo, e-posta ya da WhatsApp gerekmez">${svg("phone")}Telefona gönder</button>`}`}<button class="btn${r.calm?" calon":""}" id="calBtn" data-a="cal" title="${r.calm?"Outlook takviminde: "+calWhen(r.calm)+" — değiştirmek ya da kaldırmak için tıklayın":"Outlook takviminize ekler: başlık, gün ve isterseniz saat. Davetli olmaz, kimseye e-posta gitmez"}">${svg("cal")}<span>${r.calm?"Takvimde ✓":"Takvime ekle"}</span></button><button class="btn" data-a="copy">${svg("copy")}Yolu kopyala</button>${r.del?"":`<button class="btn danger" data-a="trash" title="Geri Dönüşüm Kutusu'na gönderir (geri alınabilir)">${svg("trash")}Çöpe at</button>`}</div></div>
     <div class="tabs" id="tabs"></div><div class="pvb" id="pvb"><div class="note">Önizleme hazırlanıyor…</div></div>`;
-  bindActs();
+  bindActs(); if(r.radar) radarCard(r);
   if(!r.del){ renderTags(r); renderNote(r); renderRem(r); $("#pvStar").onclick = () => toggleStar(r); }
 
   // --- sekmeler: her sekme bir cizim fonksiyonu
@@ -1566,6 +2440,8 @@ function bindActs(){ $("#pv").querySelectorAll("[data-a]").forEach(b=>b.onclick=
 async function act(a){
   const s = selected(); if(!s.length) return;
   if(a==="open") return openSel();
+  if(a==="cal") return calOpen(s);
+  if(a==="phone") return phoneSend(s.filter(r=>!r.dir && !r.del));
   if(a==="reveal"){ await api("/api/reveal", {items:s.map(r=>({path:r.path, del:r.del}))}); }
   if(a==="copy") copyPaths();
   if(a==="copyname"){ await navigator.clipboard.writeText(s.map(r=>r.name).join("\n")); toast("Ad kopyalandı"); }
@@ -1579,6 +2455,7 @@ async function act(a){
   if(a==="mail") mailSel(s.filter(r=>!r.del));
   if(a==="print") printSel(s.filter(r=>!r.del && !r.dir));
   if(a==="remind" && s.length===1) remindModal(s[0]);
+  if(a==="recon"){ const two = s.filter(r=>!r.del && !r.dir).slice(0,2); openRecon(two[0].path, two[1] ? two[1].path : null); return; }
   if(a==="cmpdocs"){ const two = s.filter(r=>!r.del).slice(0,2).sort((x,y)=>(x.mtime||0)-(y.mtime||0)); compareDocs(two[0], two[1]); }
   if(a==="imgpdf") imgPdfSel(s.filter(r=>!r.del && isConvImg(r)));
   if(a==="shrink") shrinkSel(s.filter(r=>!r.del && isConvImg(r)));
@@ -1707,6 +2584,7 @@ function editNote(r){
 const DOC_EXT = new Set(["doc","docx","docm","dotx","rtf","odt","xls","xlsx","xlsm","csv","tsv","ods","ppt","pptx","pptm","odp","pdf","txt","md","html","htm","xml","json","log","eml"]);
 const CONV_IMG = new Set(["jpg","jpeg","png","bmp","gif","tif","tiff"]);
 const isConvImg = r => !r.dir && !r.del && CONV_IMG.has(r.ext);
+const canRecon = s => s.length>=1 && s.length<=2 && s.every(r => !r.dir && !r.del && REC_EXT.has(r.ext));
 const canCompare = s => s.length===2 && s.every(r => !r.dir && !r.del && DOC_EXT.has(r.ext));
 async function compareDocs(a, b){
   modal("Karşılaştırılıyor…", `<div class="note">${svg("diff")}Belgeler okunuyor…</div>`, [["Kapat",""]]);
@@ -1813,6 +2691,7 @@ const ZOOM = {small:0.9, normal:1, large:1.12, xlarge:1.25};
 let UIP = {};
 function applyLook(st){
   if(st.font){ localStorage.setItem("nd_font", st.font); document.documentElement.style.setProperty("--z", ZOOM[st.font]||1); document.body.style.zoom = ZOOM[st.font]||1; }
+  if(st.palette){ localStorage.setItem("nd_palette", st.palette); if(st.palette==="classic") document.documentElement.dataset.palette = "classic"; else delete document.documentElement.dataset.palette; }
   if(st.density){ localStorage.setItem("nd_density", st.density); document.body.classList.toggle("compact", st.density==="compact"); }
 }
 function fmtAgo(ts){ if(!ts) return "hiç"; const m = Math.round((Date.now()/1000 - ts)/60); return m < 1 ? "az önce" : m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m/60)} saat önce` : `${Math.round(m/1440)} gün önce`; }
@@ -1858,7 +2737,8 @@ async function openSettings(tab){
         <small style="display:block;color:var(--muted);font-size:12px;margin-bottom:6px">Bu klasörlerdeki hiçbir şey listelenmez, aranmaz, içi okunmaz.</small>
         <div class="exl">${st.exclude.length ? st.exclude.map(x=>`<div><span>${esc(x)}</span><button data-rm="${esc(x)}">Kaldır</button></div>`).join("") : `<small style="color:var(--muted)">Yok — her yer taranıyor.</small>`}</div>
         <button class="btn" id="stExAdd" style="margin-top:6px">${svg("folder")}Klasör ekle…</button></div>`,
-    gorunum: () => `<div><h4>Tema</h4>${seg("theme", [["auto","Otomatik"],["light","Açık"],["dark","Koyu"]])}
+    gorunum: () => `<div><h4>Görünüm</h4>${seg("palette", [["pro","Sade (beyaz zemin)"],["classic","Mor (eski görünüm)"]])}</div>
+      <div><h4>Tema</h4>${seg("theme", [["auto","Otomatik"],["light","Açık"],["dark","Koyu"]])}
         <small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">Otomatik: Windows'un açık/koyu ayarına uyar.</small></div>
       <div><h4>Yazı boyutu</h4>${seg("font", [["small","Küçük"],["normal","Normal"],["large","Büyük"],["xlarge","Çok büyük"]])}</div>
       <div><h4>Liste görünümü</h4>${seg("density", [["normal","Rahat"],["compact","Sıkışık (daha çok satır)"]])}</div>`,
@@ -1882,7 +2762,7 @@ async function openSettings(tab){
     B.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { setTab = b.dataset.tab; draw(); });
     B.querySelectorAll("[data-seg]").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = async () => {
       const key = g.dataset.seg, v = key==="max_results" ? +b.dataset.v : b.dataset.v;
-      await save({[key]: v}); if(key==="theme") applyTheme(v); if(key==="font" || key==="density") applyLook(st);
+      await save({[key]: v}); if(key==="theme") applyTheme(v); if(key==="font" || key==="density" || key==="palette") applyLook(st);
       if(key==="search_mode" && !S.q) setMode(v); }));
     ch("stDesk", async e => { const r = await api("/api/shortcut", {kind:"desktop", on:e.target.checked}, null, 60000); if(r.error) toast(r.error); else toast(e.target.checked ? "Masaüstü kısayolu oluşturuldu — Ctrl+Alt+N ile açılır" : "Masaüstü kısayolu kaldırıldı"); openSettings(); });
     ch("stBoot", async e => { const r = await api("/api/shortcut", {kind:"startup", on:e.target.checked}, null, 60000); if(r.error) toast(r.error); else toast(e.target.checked ? "Windows açılınca Neredeydi de açılacak" : "Windows açılışında başlatma kapatıldı"); openSettings(); });
@@ -2062,6 +2942,8 @@ function showMenu(x,y){
     + (del ? `<button data-a="restore">${svg("undo")}Asıl yerine geri yükle</button><button data-a="bin">${svg("bin")}Geri Dönüşüm Kutusu'nu aç</button>`
            : `<button data-a="reveal">${svg("folder")}Bulunduğu klasörü aç</button>`)
     + (del ? "" : `<button data-a="copyfile">${svg("clip")}Dosyayı kopyala (WhatsApp / e-posta için)</button>`)
+    + (del ? "" : `<button data-a="cal">${svg("cal")}Outlook takvimine ekle…</button>`)
+    + (del || !s.some(r=>!r.dir) ? "" : `<button data-a="phone">${svg("phone")}Telefona gönder (QR kod)</button>`)
     + `<hr><button data-a="copy">${svg("copy")}Tam yolu kopyala</button><button data-a="copyname">${svg("file")}Adını kopyala</button>`
     + `<button data-a="here">${svg("search")}Bu klasörün içinde ara</button>`
     + (del || s.length!==1 ? "" : `<button data-a="star">${svg("star")}${s[0].star?"Yıldızı kaldır":"Yıldızla"}</button>`)
@@ -2073,6 +2955,7 @@ function showMenu(x,y){
         + (s.filter(r=>r.ext==="pdf").length>1 ? `<button data-a="merge">${svg("merge")}PDF'leri birleştir</button>` : "")
         + (s.length===1 && s[0].ext==="pdf" ? `<button data-a="pdfsplit">${svg("cut")}PDF'den sayfa ayır…</button>` : "")
         + (canCompare(s) ? `<button data-a="cmpdocs">${svg("diff")}İki belgenin farkını göster</button>` : "")
+        + (canRecon(s) ? `<button data-a="recon">${svg("recon")}${s.length===2 ? "İki listenin mutabakatını yap" : "Fatura listesini kontrol et"}</button>` : "")
         + (s.some(isConvImg) ? `<button data-a="imgpdf">${svg("imgpdf")}Resimlerden PDF yap</button><button data-a="shrink">${svg("shrink")}Resimleri küçült (WhatsApp / e-posta)</button>` : "")
         + (s.length===1 && s[0].dir ? `<button data-a="organize">${svg("sort")}Bu klasörü türlere göre düzenle…</button><button data-a="photos">${svg("photos")}Fotoğrafları tarihe göre düzenle…</button>` : ""))
     + (del ? "" : `<hr><button data-a="trash" class="danger">${svg("trash")}Çöp kutusuna gönder</button>`);
@@ -2107,6 +2990,22 @@ async function status(){
       + (s.lowdisk ? `<br><a href="#" id="lowDisk" style="color:var(--danger);font-weight:600">⚠ ${esc(s.lowdisk.drive)} diskinde ${fmtSize(s.lowdisk.free)} boş kaldı — yer aç</a>` : "");
     bar.style.display="none";
     const ld = $("#lowDisk"); if(ld) ld.onclick = e => { e.preventDefault(); const b = document.querySelector('#quick [data-p="cleanup"]'); if(b) b.click(); toast("Temizlik, En büyük dosyalar ve Kopya dosyalar ile yer açabilirsiniz"); }; }
+  if(S.preset==="mail" && s.mail){ const run = !!s.mail.running;
+    if(run){ const b = $("#extra .mlst"); if(b) b.innerHTML = `<b>…</b> <b class="mlrun">${svg("refresh")}Alınıyor… ${fmtNum(s.mail.new||0)} yeni ek</b> <small>${esc(s.mail.phase||"")}</small>`; }
+    if(mailWasRunning && !run){ mailWasRunning = false; setTimeout(search, 1500); } else if(run) mailWasRunning = true; }
+  if(typeof s.bag === "number"){
+    const mb = document.querySelector('#quick [data-p="meet"]');
+    if(mb){ let bd = mb.querySelector(".qbadge"); if(s.bag){ if(!bd){ bd = document.createElement("span"); bd.className = "qbadge"; bd.title = "24 saat içindeki toplantılar"; mb.appendChild(bd); } bd.textContent = s.bag; } else if(bd) bd.remove(); }
+  }
+  if(typeof s.radar === "number"){
+    const rb = document.querySelector('#quick [data-p="radar"]');
+    if(rb){ let bd = rb.querySelector(".qbadge"); if(s.radar){ if(!bd){ bd = document.createElement("span"); bd.className = "qbadge"; rb.appendChild(bd); } bd.textContent = s.radar; } else if(bd) bd.remove(); }
+  }
+  if(typeof s.dues === "number"){ const chg = lastDuesN !== s.dues; lastDuesN = s.dues;
+    if(chg && !S.q && !S.preset && !S.tag && S.type==="all" && !rows.length && $("#empty").style.display!=="none" && $("#empty .tips")) showEmpty("start");
+    const db = document.querySelector('#quick [data-p="dues"]');
+    if(db){ let bd = db.querySelector(".qbadge"); if(s.dues){ if(!bd){ bd = document.createElement("span"); bd.className = "qbadge"; db.appendChild(bd); } bd.textContent = s.dues; db.title = `${s.dues} belgenin vadesi / süresi geçti ya da 7 gün içinde doluyor`; } else if(bd) bd.remove(); }
+  }
   if(typeof s.due === "number"){
     const qb = document.querySelector('#quick [data-p="reminders"]');
     if(qb){ let bd = qb.querySelector(".qbadge"); if(s.due){ if(!bd){ bd = document.createElement("span"); bd.className = "qbadge"; qb.appendChild(bd); } bd.textContent = s.due; } else if(bd) bd.remove(); }
@@ -2123,7 +3022,7 @@ async function status(){
   if(lastInfo==="true" && info==="false" && view.length===0 && (S.q||S.preset||S.type!=="all")) search();
   lastInfo = info;
 }
-let liveBase = null, lastDue = null;
+let liveBase = null, lastDue = null, lastDuesN = 0;
 $("#livePill").onclick = () => { liveBase = null; $("#livePill").style.display="none"; const b = document.querySelector('#quick [data-p="recent"]'); if(b) b.click(); };
 setInterval(status, 1500);
 document.addEventListener("visibilitychange", () => { if(!document.hidden) status(); });
