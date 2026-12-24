@@ -79,6 +79,7 @@ Belgelerden okunan tarih, fiyat ve firma bilgileri yol göstericidir; taranmış
 - **İndirilenler klasörünü türlere göre, fotoğrafları yıl ve aya göre düzenler.**
 
 ### Kayıp dosyalar
+- **Belgelerin önceki halleri:** Word, Excel ve PowerPoint dosyaları kaydedildikçe bir kopyasını saklar. Yanlışlıkla üzerine kaydettiğiniz belgenin eski halini açabilir, farkını görebilir ya da o hale dönebilirsiniz. Kurulumdan sonraki kayıtlar için ve uygulama açıkken çalışır.
 - **Silinen dosyalar:** Geri Dönüşüm Kutusu'ndakileri asıl adlarıyla bulur ve asıl yerlerine geri yükler.
 - **Kaybolan ve taşınan dosyalar:** Adı değişen ya da başka klasöre taşınan dosyanın yeni yerini bulur.
 - **Nereden indirdim?:** Dosyanın indirildiği siteyi gösterir.
@@ -88,6 +89,8 @@ Belgelerden okunan tarih, fiyat ve firma bilgileri yol göstericidir; taranmış
 
 ### Kişisel düzen
 - Yıldız, etiket, **dosyaya not** ve **hatırlatma** ("Bu faturayı Pazartesi hatırlat").
+- Dosyanın adı değişse ya da taşınsa da notu, yıldızı ve hatırlatması onunla gider.
+- **Otomatik yedek:** Notlar, etiketler ve hatırlatmalar değiştikçe yedeklenir; dosya listesi bozulursa kendiliğinden geri gelir.
 
 ### Ayarlar
 - Saatin yanında simge olarak çalışma, Windows açılınca başlatma.
@@ -104,6 +107,7 @@ Belgelerden okunan tarih, fiyat ve firma bilgileri yol göstericidir; taranmış
 ## 🔒 Gizlilik
 
 - Dosya listesi, belge içerikleri, notlar ve hatırlatmalar yalnızca `%LOCALAPPDATA%\DosyaBulucu` klasöründe saklanır.
+- Belgelerin önceki halleri de aynı klasörde, yalnızca bu bilgisayarda durur (varsayılan sınır 1 GB). Ayarlar › Veri ve gizlilik'ten kapatabilir ya da silebilirsiniz. Sunucudaki ve USB'deki dosyalar kopyalanmaz.
 - Uygulama yalnızca bilgisayarın içinden (`127.0.0.1`) erişilebilen, her açılışta rastgele bir anahtarla korunan yerel bir sunucu kullanır.
 - **Telefona gönder** kullanıldığında, yalnızca seçtiğiniz dosyalar için aynı ağdaki telefonun erişebildiği geçici bir adres açılır. Adres rastgele anahtarlıdır ve 10 dakika sonra kapanır.
 - **Takvime ekle** dediğiniz kayıtlar Outlook takviminize yazılır; Outlook hesabınız eşitleniyorsa bu kayıtlar da eşitlenir.

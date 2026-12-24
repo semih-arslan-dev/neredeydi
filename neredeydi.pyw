@@ -160,8 +160,59 @@ def _db_remove(path=None):
             pass
 
 
-def db_init(check=True):
-    """Dizini hazirlar; dosya bozulmussa silip yeniden olusturur (sonra yeniden taranir).
+# Kullanicinin kendi emegi olan kayitlar: dosya listesi yeniden taranir ama bunlar yeniden uretilemez.
+USER_TABLES = {
+    "marks": (("path", "star", "tags", "t"), "path TEXT PRIMARY KEY, star INTEGER DEFAULT 0, tags TEXT DEFAULT '', t REAL"),
+    "notes": (("path", "note", "nnote", "t"), "path TEXT PRIMARY KEY, note TEXT, nnote TEXT, t REAL"),
+    "reminders": (("path", "due", "text", "t", "rep"), "path TEXT PRIMARY KEY, due REAL, text TEXT, t REAL, rep TEXT"),
+    "daynotes": (("day", "note"), "day TEXT PRIMARY KEY, note TEXT"),
+    "runs": (("path", "n", "t"), "path TEXT PRIMARY KEY, n INTEGER, t REAL"),
+    "radar_off": (("key", "t"), "key TEXT PRIMARY KEY, t REAL"),
+    "calev": (("path", "kind", "due", "day", "eid", "t", "tm", "title"),
+              "path TEXT, kind TEXT, due REAL, day TEXT, eid TEXT, t REAL, tm TEXT, title TEXT, PRIMARY KEY(path, kind)"),
+    "mailatt": (("key", "path", "hash", "sender", "subject", "received", "eid", "dup", "outgoing", "recipients"),
+                "key TEXT PRIMARY KEY, path TEXT, hash TEXT, sender TEXT, subject TEXT, received REAL, eid TEXT, "
+                "dup INTEGER DEFAULT 0, outgoing INTEGER DEFAULT 0, recipients TEXT"),
+}
+FOLLOW_TABLES = ("marks", "notes", "reminders", "calev")  # dosya tasininca pesinden gitmesi gerekenler
+BACKUP_DIR = os.path.join(APP_DIR, "yedekler")
+BACKUP_KEEP = 14
+BAD_DB = os.path.join(APP_DIR, "index.bozuk.db")
+REPAIR_FLAG = os.path.join(APP_DIR, "onarim_gerekli")
+RECOVERY_PATH = os.path.join(APP_DIR, "kurtarma.json")
+_backup_lock = threading.Lock()
+
+
+def _is_corrupt(e):
+    """Dosya gercekten bozuk mu? Kilitli / dolu disk / okuma hatasi bozukluk DEGILDIR: o durumda hicbir sey silinmez."""
+    code = getattr(e, "sqlite_errorcode", None)
+    if code is not None:
+        return (code & 0xFF) in (11, 26)  # SQLITE_CORRUPT, SQLITE_NOTADB
+    return "malformed" in str(e) or "not a database" in str(e)
+
+
+def _open_checked(init, path, check):
+    """Veritabanini hazirlar. True: saglam, False: bozuk. Gecici hatalarda (kilit vb.) bekleyip yeniden dener."""
+    for i in range(4):
+        try:
+            init()
+            if not check:
+                return True
+            con = sqlite3.connect(path, timeout=30)
+            try:
+                return con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            finally:
+                con.close()
+        except sqlite3.DatabaseError as e:
+            if _is_corrupt(e):
+                return False
+            if i == 3:
+                raise
+        time.sleep(1.5)
+
+
+def db_init(check=True, repair=True):
+    """Dizini hazirlar; dosya bozulmussa kullanicinin kayitlarini kurtarip yeniden olusturur (dosyalar yeniden taranir).
     Tam kontrol (quick_check) buyuk veritabanlarinda acilisi saniyelerce geciktiriyordu; artik yalnizca
     uygulama bir onceki sefer duzgun kapanmadiysa (cokme, elektrik kesintisi) yapilir."""
     os.makedirs(APP_DIR, exist_ok=True)
@@ -172,21 +223,227 @@ def db_init(check=True):
             os.remove(mark)  # simdi calisiyoruz; duzgun kapanirsak yeniden yazilir
         except OSError:
             pass
-    try:
-        _db_init()
-        ok = True
-        if check:
-            con = sqlite3.connect(DB_PATH, timeout=30)
-            try:
-                ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-            finally:
-                con.close()
-    except sqlite3.DatabaseError:
-        ok = False
-    if not ok:
-        _db_remove()
-        _db_init()
+    if repair and os.path.exists(REPAIR_FLAG):
+        check = True
+    fresh = not os.path.exists(DB_PATH) or not os.path.getsize(DB_PATH)
+    ok = _open_checked(_db_init, DB_PATH, check)
+    if repair and not ok:
+        db_repair()
+    elif repair and fresh:
+        data = newest_backup()
+        if data:  # dizin dosyasi ortadan kalkmis ama yedek duruyor
+            _finish_recovery(data, {}, "missing")
     cdb_init(check)
+
+
+def _salvage(path):
+    """Bozuk veritabanindan okunabilen kullanici kayitlari: {tablo: (satirlar, eksiksiz_mi)}."""
+    out = {}
+    want = {t: c for t, (c, _d) in USER_TABLES.items()}
+    want["events"] = ("path", "t", "kind", "info", "src")
+    try:
+        con = sqlite3.connect(path, timeout=10)
+    except sqlite3.Error:
+        return out
+    try:
+        con.text_factory = lambda b: b.decode("utf-8", "replace")
+        for t, cols in want.items():
+            try:
+                have = {r[1] for r in con.execute(f"PRAGMA table_info({t})")}
+            except sqlite3.Error:
+                continue
+            if cols[0] not in have:
+                continue
+            sel = ", ".join(c if c in have else "NULL" for c in cols)
+            got, full = {}, False
+            for order in ("", " ORDER BY rowid DESC"):  # bozuk yere takilirsa bir de sondan basa oku
+                try:
+                    for r in con.execute(f"SELECT rowid, {sel} FROM {t}{order}"):
+                        if isinstance(r[1], str) and r[1] and not any(isinstance(x, str) and "\ufffd" in x for x in r[1:]):
+                            got[r[0]] = list(r[1:])
+                    full = True
+                    break
+                except (sqlite3.Error, OverflowError):
+                    continue
+            out[t] = (list(got.values()), full)
+    finally:
+        con.close()
+    return out
+
+
+def put_user_rows(con, data):
+    """Yedekteki kayitlari yazar (var olanlarin uzerine; baska hicbir sey silinmez)."""
+    counts = {}
+    for t, (cols, ddl) in USER_TABLES.items():
+        rows = [r for r in data.get(t) or [] if isinstance(r, list) and len(r) == len(cols) and isinstance(r[0], str)]
+        if not rows:
+            counts[t] = 0
+            continue
+        con.execute(f"CREATE TABLE IF NOT EXISTS {t}({ddl})")
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({t})")}
+        for c in cols:
+            if c not in have:
+                con.execute(f"ALTER TABLE {t} ADD COLUMN {c}")
+        con.executemany(f"INSERT OR REPLACE INTO {t}({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", rows)
+        counts[t] = len(rows)
+    return counts
+
+
+def get_user_rows(con, tables=None):
+    out = {}
+    for t in tables or USER_TABLES:
+        cols = USER_TABLES[t][0]
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({t})")}
+        out[t] = [] if cols[0] not in have else [
+            list(r) for r in con.execute(f"SELECT {', '.join(c if c in have else 'NULL' for c in cols)} FROM {t} ORDER BY 1")]
+    return out
+
+
+def _finish_recovery(backup, saved, why):
+    con = db_connect()
+    try:
+        before = {}
+        for t in USER_TABLES:
+            rows, full = saved.get(t, ([], False))
+            # tablo eksiksiz okunduysa en gunceli odur; degilse once yedek, uzerine okunabilen yeni kayitlar
+            before[t] = rows if full else list((backup or {}).get(t) or []) + rows
+        put_user_rows(con, before)
+        ev = saved.get("events", ([], False))[0]
+        if ev:
+            con.executemany("INSERT INTO events(path, t, kind, info, src) VALUES(?,?,?,?,?)", ev)
+        con.commit()
+        counts = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                  for t in ("marks", "notes", "reminders", "daynotes")}
+    finally:
+        con.close()
+    try:
+        with open(RECOVERY_PATH, "w", encoding="utf-8") as f:
+            json.dump({"t": time.time(), "why": why, "counts": counts, "backup": (backup or {}).get("created")}, f)
+    except OSError:
+        pass
+
+
+def db_repair():
+    """Bozuk dizin: once icindeki notlar vb. okunur, dosya kenara alinir, yenisi kurulup kayitlar geri yazilir."""
+    try:
+        open(REPAIR_FLAG, "w").close()  # yarida kalirsa bir sonraki acilista yeniden denenir
+    except OSError:
+        pass
+    saved = _salvage(DB_PATH)
+    _db_remove(BAD_DB)
+    import gc
+    gc.collect()  # hata veren islemden kalan acik baglanti dosyayi tutmasin
+    for i in range(20):
+        try:
+            os.replace(DB_PATH, BAD_DB)
+            break
+        except OSError:
+            if i == 19:
+                raise sqlite3.DatabaseError("Dizin dosyası bozuk ve şu an kullanımda; uygulama yeniden açılınca onarılacak.")
+            time.sleep(0.5)
+    for suf in ("-wal", "-shm"):
+        try:
+            os.replace(DB_PATH + suf, BAD_DB + suf)
+        except OSError:
+            pass
+    _db_init()
+    _finish_recovery(newest_backup(), saved, "corrupt")
+    if all(saved.get(t, ([], False))[1] for t in ("marks", "notes", "reminders", "daynotes")):
+        _db_remove(BAD_DB)  # hepsi eksiksiz okundu; buyuk bozuk dosyayi saklamaya gerek yok
+    try:
+        os.remove(REPAIR_FLAG)
+    except OSError:
+        pass
+
+
+# ---- otomatik yedek
+def backup_files():
+    """[(yol, zaman)] en yeniden eskiye."""
+    try:
+        out = [(e.path, e.stat().st_mtime) for e in os.scandir(BACKUP_DIR) if e.name.endswith(".json")]
+    except OSError:
+        return []
+    return sorted(out, key=lambda x: -x[1])
+
+
+def read_backup(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) and d.get("app") == "Neredeydi" else None
+    except (OSError, ValueError):
+        return None
+
+
+def newest_backup():
+    for p_, _t in backup_files():
+        d = read_backup(p_)  # son yedek okunamiyorsa bir oncekine gec
+        if d:
+            return d
+    return None
+
+
+def auto_backup(prefix="Otomatik yedek", force=False):
+    """Kullanici kayitlarini gunluk dosyaya yazar. Degisiklik yoksa ya da kayit hic yoksa yazmaz
+    (bos bir dizin, dolu yedegin yerine gecmesin). Yazdiysa dosya yolunu dondurur."""
+    with _backup_lock:
+        con = db_connect()
+        try:
+            data = get_user_rows(con)
+        finally:
+            con.close()
+        if not any(data[t] for t in ("marks", "notes", "reminders", "daynotes", "radar_off", "calev", "mailatt")):
+            return None
+        data["settings"] = {k: v for k, v in load_settings().items() if k not in ("last_update", "update_info")}
+        if not force:
+            old = newest_backup()
+            if old and all(old.get(k) == json.loads(json.dumps(v)) for k, v in data.items()):
+                return None
+        now = datetime.now()
+        data = dict({"app": "Neredeydi", "version": APP_VERSION, "created": now.isoformat(timespec="seconds"), "ui": {}}, **data)
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        dst = os.path.join(BACKUP_DIR, f"{prefix} {now:%Y-%m-%d}{now.strftime(' %H%M%S') if force else ''}.json")
+        tmp = dst + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())  # elektrik kesilse de yarim dosya kalmasin
+        os.replace(tmp, dst)
+        for pre, keep in (("Otomatik yedek", BACKUP_KEEP), ("Geri yükleme öncesi", 3)):
+            for p_, _t in [x for x in backup_files() if os.path.basename(x[0]).startswith(pre)][keep:]:
+                try:
+                    os.remove(p_)
+                except OSError:
+                    pass
+        return dst
+
+
+# ---- tasinan dosyanin kayitlari
+def repath_user(con, old, new):
+    """Not, yildiz, hatirlatma vb. dosyanin (klasorse icindekilerin de) yeni yoluna gecer.
+    Yeni yerde zaten kayit varsa ona dokunulmaz."""
+    n = 0
+    for t in FOLLOW_TABLES + ("runs",):
+        try:
+            n += con.execute(f"UPDATE OR IGNORE {t} SET path=? WHERE path=?", (new, old)).rowcount
+            n += con.execute(f"UPDATE OR IGNORE {t} SET path=? || substr(path, ?) WHERE substr(path, 1, ?) = ? COLLATE NOCASE",
+                             (new, len(old) + 1, len(old) + 1, old + "\\")).rowcount
+        except sqlite3.OperationalError as e:
+            if "no such table" not in str(e):
+                raise
+    return n
+
+
+def remember_marked(con):
+    """Notlu/yildizli dosyalarin adi, boyutu, tarihi: dosya kaybolursa yeni yerinde bununla taninir."""
+    con.execute("CREATE TABLE IF NOT EXISTS izler(path TEXT PRIMARY KEY, nname TEXT, ext TEXT, size INTEGER, mtime REAL)")
+    for t in FOLLOW_TABLES:
+        try:
+            con.execute(f"INSERT OR REPLACE INTO izler SELECT f.path, f.nname, f.ext, f.size, f.mtime FROM files f "
+                        f"JOIN {t} u ON u.path=f.path WHERE f.is_dir=0 AND f.deleted=0")
+        except sqlite3.OperationalError as e:
+            if "no such table" not in str(e):
+                raise
 
 
 def mark_clean_exit():
@@ -210,18 +467,7 @@ def _cdb_init():
 
 def cdb_init(check=True):
     """Belge icerik onbellegi (aramayi hizlandirir)."""
-    try:
-        _cdb_init()
-        ok = True
-        if check:
-            con = sqlite3.connect(CDB_PATH, timeout=30)
-            try:
-                ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-            finally:
-                con.close()
-    except sqlite3.DatabaseError:
-        ok = False
-    if not ok:
+    if not _open_checked(_cdb_init, CDB_PATH, check):
         _db_remove(CDB_PATH)
         _cdb_init()
 
@@ -319,20 +565,21 @@ class Indexer(threading.Thread):
         self.offline = []
 
     def run(self):
+        bad = False
         try:
             self._run()
         except sqlite3.DatabaseError as e:
-            if "malformed" in str(e) or "not a database" in str(e):
-                _db_remove()
-                db_init()
-                try:
-                    self._run()
-                    return
-                except Exception as e2:
-                    e = e2
-            self.q.put(("index_error", str(e)))
+            bad = _is_corrupt(e)
+            if not bad:
+                self.q.put(("index_error", str(e)))
         except Exception as e:  # tarama hatasi arayuzu dusurmesin
             self.q.put(("index_error", str(e)))
+        if bad:  # hata blogunun disinda: _run'in acik baglantisi kapanmis olur, dosya kenara alinabilir
+            try:
+                db_repair()
+                self._run()
+            except Exception as e:
+                self.q.put(("index_error", str(e)))
 
     def _run(self):
         # Yeni liste ayri bir tabloda (dizinsiz, hizli) hazirlanir; bitince eskisiyle tek seferde
@@ -488,17 +735,23 @@ class Indexer(threading.Thread):
 
     @staticmethod
     def _follow_marks(con):
-        """Yildizli/etiketli dosya tasinmis ya da adi degismisse isareti yeni yerine aktar."""
-        lost = con.execute("SELECT m.path, g.nname, g.size, g.mtime, g.ext FROM marks m JOIN gone g ON g.path=m.path "
-                           "WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.path=m.path)").fetchall()
+        """Notlu, yildizli, hatirlatmali dosya tasinmis ya da adi degismisse kayitlari yeni yerine aktar."""
+        con.execute("CREATE TABLE IF NOT EXISTS izler(path TEXT PRIMARY KEY, nname TEXT, ext TEXT, size INTEGER, mtime REAL)")
+        have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        un = " UNION ".join(f"SELECT path FROM {t}" for t in FOLLOW_TABLES if t in have)
+        lost = con.execute(f"SELECT u.path, COALESCE(z.nname, g.nname), COALESCE(z.size, g.size), COALESCE(z.mtime, g.mtime), "
+                           f"COALESCE(z.ext, g.ext) FROM ({un}) u LEFT JOIN izler z ON z.path=u.path LEFT JOIN gone g ON g.path=u.path "
+                           "WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.path=u.path AND f.deleted=0) "
+                           "AND NOT EXISTS (SELECT 1 FROM files f WHERE f.orig=u.path AND f.deleted=1)").fetchall()
         for path, nname, size, mtime, ext in lost:
-            if not size:
-                continue
+            if not size or size < 0 or os.path.lexists(path) or not os.path.exists(os.path.splitdrive(path)[0] + "\\"):
+                continue  # dosya yerinde (taranmayan klasor) ya da diski / agi takili degil
             c = con.execute("SELECT path, nname, mtime FROM files WHERE size=? AND ext=? AND deleted=0 AND is_dir=0 "
                             "LIMIT 50", (size, ext)).fetchall()
             hit = [x for x in c if x[1] == nname] or [x for x in c if abs((x[2] or 0) - (mtime or 0)) < 2]
-            if len(hit) == 1 and not con.execute("SELECT 1 FROM marks WHERE path=?", (hit[0][0],)).fetchone():
-                con.execute("UPDATE marks SET path=? WHERE path=?", (hit[0][0], path))
+            if len(hit) == 1:
+                repath_user(con, path, hit[0][0])
+        remember_marked(con)
         con.commit()
 
 
@@ -1996,6 +2249,7 @@ class LiveWatcher:
         self.content_due = 0
         self.paused = False
         self.evq = []     # (islem, yol): 1 eklendi, 2 silindi, 3 degisti, 4 eski ad, 5 yeni ad
+        self.moves = []    # (zaman, eski, yeni): notlari birkac saniye sonra tasinacaklar
         self.removed = {}  # kisa sure once kaybolanlar: tasima mi silme mi henuz belli degil
         self.roots = live_roots()
         for r in self.roots:
@@ -2061,6 +2315,7 @@ class LiveWatcher:
                 evs, self.evq = self.evq, []
             try:
                 self._events(evs)
+                self._carry_notes()
             except Exception:
                 import traceback
                 traceback.print_exc()
@@ -2069,6 +2324,8 @@ class LiveWatcher:
             with self.lock:
                 todo, self.pending = self.pending, set()
             if todo:
+                if getattr(e, "vers", None):
+                    e.vers.queue(todo)
                 try:
                     self.apply(todo)
                 except Exception:
@@ -2078,6 +2335,36 @@ class LiveWatcher:
                     and load_settings().get("content_on", True):
                 self.content_due = 0
                 e.start_content_index()
+
+    def _carry_notes(self):
+        """Windows'ta adi degisen / tasinan dosyanin notu, yildizi, hatirlatmasi da yeni yere gecer. Hemen degil, 5 sn
+        sonra: bazi programlar kaydederken asil dosyayi .bak yapip yerine yenisini yazar; eski ad geri geldiyse
+        dosya tasinmamistir."""
+        now = time.time()
+        todo = [m for m in self.moves if now - m[0] >= 5]
+        if not todo:
+            return
+        self.moves = [m for m in self.moves if now - m[0] < 5]
+        rest = todo + self.moves
+        con = db_connect()
+        try:
+            for i, (_t, old, new) in enumerate(todo):
+                wait = None
+                if not os.path.lexists(new):  # ardindan bir daha adi degismis / tasinmis olabilir: sonuna kadar izle
+                    for k, m in enumerate(rest[i + 1:], i + 1):
+                        if m[1] == new:
+                            new, wait = m[2], m[0] if k >= len(todo) else None
+                if wait:
+                    self.moves.append((wait, old, new))
+                    continue
+                same = os.path.normcase(old) == os.path.normcase(new)  # yalniz buyuk/kucuk harf degismis
+                if os.path.lexists(new) and (same or not os.path.lexists(old)):
+                    repath_user(con, old, new)
+                    if getattr(self.engine, "vers", None):
+                        self.engine.vers.repath([(old, new)])
+            con.commit()
+        finally:
+            con.close()
 
     def _events(self, evs):
         """Windows'un bildirdigi degisikliklerden kullaniciya anlamli islemler cikarir:
@@ -2104,8 +2391,10 @@ class LiveWatcher:
                     out.append((p_, "modified", "", "", True))  # Office kaydetmesi
                 elif os.path.dirname(o).lower() == os.path.dirname(p_).lower():
                     out.append((p_, "renamed", os.path.basename(o), "", True))
+                    self.moves.append((now, o, p_))
                 else:
                     out.append((p_, "moved", os.path.dirname(o), "", True))
+                    self.moves.append((now, o, p_))
                 continue
             if skip(p_):
                 continue
@@ -2119,6 +2408,7 @@ class LiveWatcher:
                 if mv:
                     _t0, pp = self.removed.pop(mv)
                     out.append((p_, "moved", os.path.dirname(pp), "", True))
+                    self.moves.append((now, pp, p_))
                 else:
                     out.append((p_, "created", "", "", True))
             elif act == 2:
@@ -2173,6 +2463,8 @@ class LiveWatcher:
             if rows:
                 con.executemany("INSERT OR REPLACE INTO files (path,name,nname,npath,ext,is_dir,size,mtime,gen,orig,"
                                 "deleted,sys) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            if gone:
+                remember_marked(con)  # listeden cikmadan once: tasindiysa bir sonraki taramada taninsin
             for p in gone:
                 con.execute("DELETE FROM files WHERE path=? AND deleted=0", (p,))
                 con.execute("DELETE FROM files WHERE deleted=0 AND path COLLATE NOCASE >= ? AND path COLLATE NOCASE < ?",
@@ -2637,7 +2929,7 @@ try {
 
 
 # ---------------------------------------------------------------- ayarlar, kisayollar, guncelleme
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.8.0"
 REPO = "semih-arslan-dev/neredeydi"
 SETTINGS_PATH = os.path.join(APP_DIR, "ayarlar.json")
 DEFAULT_SETTINGS = {"theme": "auto", "exclude": [], "update_check": False, "last_update": 0, "update_info": None,
@@ -2647,7 +2939,7 @@ DEFAULT_SETTINGS = {"theme": "auto", "exclude": [], "update_check": False, "last
                     "scan_mode": "start", "drives_off": [], "content_on": True, "ocr_on": True, "live_on": True,
                     # gorunum ve davranis
                     "font": "normal", "density": "normal", "palette": "pro", "mail_on": False, "mail_months": "3", "confirm_trash": True,
-                    "tray_on": True, "net_roots": []}
+                    "tray_on": True, "net_roots": [], "vers_on": True, "vers_mb": 1024}
 
 
 def net_roots():
@@ -4714,6 +5006,460 @@ KNOWN_TOP = {"desktop", "documents", "downloads", "pictures", "music", "videos",
              "muzik", "videolar"}
 
 
+# ---------------------------------------------------------------- belgelerin onceki halleri
+class Versions:
+    """Word / Excel / PowerPoint dosyalari kaydedildikce bir kopyasini saklar; uzerine kaydedilen dosya geri alinabilir.
+    Kopyalar yalnizca bu bilgisayarda, iceriginin ozetiyle adlandirilir (ayni icerik bir kez saklanir)."""
+    EXT = {"docx", "docm", "doc", "xlsx", "xlsm", "xlsb", "xls", "pptx", "pptm", "ppt"}
+    DIR = os.path.join(APP_DIR, "surumler")
+    MAX_FILE = 50 * 1024 * 1024
+    PER_FILE = 40
+    KEEP_ALL_DAYS, KEEP_DAYS, KEEP_GONE_DAYS = 7, 90, 30
+    TEMP = os.path.join(tempfile.gettempdir(), "Neredeydi önceki haller")
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.lock = threading.RLock()
+        self.todo = {}  # yol -> (ne zaman, kacinci deneme)
+        self.want_sweep = False
+        self.dirty = False
+        self.last_prune = 0
+        os.makedirs(self.DIR, exist_ok=True)
+        self._clean_temp()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def db(self):
+        path = os.path.join(self.DIR, "liste.db")
+        for i in range(2):
+            con = sqlite3.connect(path, timeout=30)
+            try:
+                con.execute("CREATE TABLE IF NOT EXISTS ver(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT COLLATE NOCASE, t REAL, "
+                            "mtime REAL, size INTEGER, hash TEXT, sig TEXT, seen_m REAL, seen_s INTEGER)")
+                con.execute("CREATE INDEX IF NOT EXISTS ver_p ON ver(path)")
+                con.execute("CREATE TABLE IF NOT EXISTS yok(path TEXT PRIMARY KEY COLLATE NOCASE, t REAL)")
+                return con
+            except sqlite3.DatabaseError as e:
+                con.close()
+                if i or not _is_corrupt(e):
+                    raise
+                os.replace(path, path + ".bozuk")
+
+    @staticmethod
+    def on():
+        return load_settings().get("vers_on", True)
+
+    def blob(self, h):
+        return os.path.join(self.DIR, h[:2], h)
+
+    @classmethod
+    def wanted(cls, path):
+        n = os.path.basename(path)
+        return os.path.splitext(n)[1][1:].lower() in cls.EXT and not n.startswith(("~$", "~"))
+
+    def _allowed(self, path):
+        """Yalnizca bu bilgisayarin sabit disklerindeki belgeler: sunucudaki ya da USB'deki dosyalar kopyalanmaz."""
+        np_ = norm(path)
+        if path.startswith("\\\\") or is_sys(np_) or "\\$recycle.bin" in np_ or is_excluded(path):
+            return False
+        if np_.startswith(norm(mail_dir()) + "\\") or any(np_.startswith(norm(x).rstrip("\\") + "\\") for x in net_roots()):
+            return False
+        import ctypes
+        return ctypes.windll.kernel32.GetDriveTypeW(os.path.splitdrive(path)[0] + "\\") == 3
+
+    # ---- saklama
+    def queue(self, paths, wait=3):
+        for p_ in paths:
+            if self.wanted(p_):
+                self.todo[p_] = (time.time() + wait, 0)
+
+    def sweep(self):
+        self.want_sweep = True
+
+    def _loop(self):
+        while True:
+            time.sleep(1)
+            try:
+                if not self.on():
+                    self.todo.clear()
+                    self.want_sweep = False
+                    continue
+                now = time.time()
+                for p_, (due, n) in list(self.todo.items()):
+                    if now < due:
+                        continue
+                    self.todo.pop(p_, None)
+                    if self.capture(p_) == "retry" and n < 40:
+                        self.todo.setdefault(p_, (time.time() + 15, n + 1))
+                if self.want_sweep and not self.engine.scan.get("running"):
+                    self.want_sweep = False
+                    self._sweep()
+                if self.dirty and time.time() - self.last_prune > 3600:
+                    self.prune()
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                time.sleep(30)
+
+    def _sweep(self):
+        """Taramadan sonra: uygulama kapaliyken ya da izlenmeyen klasorlerde degisen belgeler + ilk kopyalar."""
+        con = db_connect()
+        try:
+            rows = con.execute("SELECT path, mtime, size FROM files WHERE deleted=0 AND is_dir=0 AND sys=0 AND size BETWEEN 1 AND ? "
+                               "AND ext IN (%s) ORDER BY mtime DESC" % ",".join("?" * len(self.EXT)),
+                               (self.MAX_FILE, *sorted(self.EXT))).fetchall()
+        finally:
+            con.close()
+        con = self.db()
+        try:
+            seen = {r[0].lower(): (r[1], r[2]) for r in con.execute("SELECT path, seen_m, seen_s FROM ver ORDER BY id")}
+        finally:
+            con.close()
+        year = time.time() - 365 * 86400
+        for p_, m_, s_ in rows:
+            old = seen.get(p_.lower())
+            if (old == (m_, s_)) or (not old and (m_ or 0) < year) or not self.wanted(p_):
+                continue
+            if not self.on():
+                return
+            if self.capture(p_) == "retry":
+                self.todo.setdefault(p_, (time.time() + 30, 1))
+            time.sleep(0.01)  # diski mesgul etme
+        self.prune()
+
+    @staticmethod
+    def _signature(data):
+        """Icerigin ozeti. Yeni Office bicimlerinde 'son kaydeden / son acilis' gibi bilgiler sayilmaz.
+        Dosya yarim yazilmissa None."""
+        import hashlib
+        if data[:2] == b"PK":
+            import io
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    parts = sorted((i.filename, i.CRC, i.file_size) for i in z.infolist() if not i.filename.startswith("docProps/"))
+            except (zipfile.BadZipFile, ValueError, OSError):
+                return None
+            return hashlib.sha1(repr(parts).encode()).hexdigest()
+        return hashlib.sha1(data).hexdigest()
+
+    def capture(self, path, force=False):
+        """'ok' saklandi, 'same' zaten var, 'skip' saklanmaz, 'retry' simdi okunamiyor."""
+        import hashlib
+        if not self.wanted(path):
+            return "skip"
+        try:
+            st = os.stat(path)
+        except OSError:
+            return "skip"
+        if not st.st_size or st.st_size > self.MAX_FILE or getattr(st, "st_file_attributes", 0) & (0x1000 | 0x40000 | 0x400000):
+            return "skip"  # yalnizca bulutta duran dosyayi indirtme
+        if not force and not self._allowed(path):
+            return "skip"
+        with self.lock:
+            con = self.db()
+            try:
+                last = con.execute("SELECT id, sig, seen_m, seen_s FROM ver WHERE path=? ORDER BY id DESC LIMIT 1", (path,)).fetchone()
+                if last and last[2:] == (st.st_mtime, st.st_size):
+                    return "same"
+                if shutil.disk_usage(self.DIR).free < 1024 ** 3:
+                    return "skip"
+                try:
+                    with open(path, "rb") as f:
+                        data = f.read()
+                    st2 = os.stat(path)
+                except OSError:
+                    return "retry"
+                if (st2.st_mtime, st2.st_size) != (st.st_mtime, st.st_size) or len(data) != st.st_size:
+                    return "retry"
+                sig = self._signature(data)
+                if sig is None:
+                    return "retry"
+                con.execute("DELETE FROM yok WHERE path=?", (path,))
+                if last and last[1] == sig:
+                    con.execute("UPDATE ver SET seen_m=?, seen_s=? WHERE id=?", (st.st_mtime, st.st_size, last[0]))
+                    con.commit()
+                    return "same"
+                h = hashlib.sha1(data).hexdigest()
+                b = self.blob(h)
+                if not os.path.exists(b):
+                    os.makedirs(os.path.dirname(b), exist_ok=True)
+                    with open(b + ".tmp", "wb") as f:
+                        f.write(data)
+                    os.replace(b + ".tmp", b)
+                if not last:  # baska yerden tasinmis olabilir: eski yerindeki gecmisi de al
+                    for (o,) in con.execute("SELECT DISTINCT path FROM ver WHERE sig=?", (sig,)).fetchall():
+                        if os.path.basename(o).lower() == os.path.basename(path).lower() and not os.path.lexists(o) \
+                                and os.path.exists(os.path.splitdrive(o)[0] + "\\"):
+                            con.execute("UPDATE ver SET path=? WHERE path=?", (path, o))
+                            con.execute("UPDATE ver SET seen_m=?, seen_s=? WHERE id=(SELECT MAX(id) FROM ver WHERE path=?)",
+                                        (st.st_mtime, st.st_size, path))
+                            con.commit()
+                            return "same"
+                con.execute("INSERT INTO ver(path, t, mtime, size, hash, sig, seen_m, seen_s) VALUES(?,?,?,?,?,?,?,?)",
+                            (path, time.time(), st.st_mtime, st.st_size, h, sig, st.st_mtime, st.st_size))
+                con.commit()
+                self.dirty = True
+                return "ok"
+            finally:
+                con.close()
+
+    def repath(self, pairs):
+        with self.lock:
+            con = self.db()
+            try:
+                for old, new in pairs:
+                    if self.wanted(old):
+                        con.execute("UPDATE ver SET path=? WHERE path=?", (new, old))
+                    else:
+                        con.execute("UPDATE ver SET path=? || substr(path, ?) WHERE substr(path, 1, ?) = ? COLLATE NOCASE",
+                                    (new, len(old) + 1, len(old) + 1, old + "\\"))
+                con.commit()
+            finally:
+                con.close()
+
+    # ---- yer acma
+    @staticmethod
+    def _thin(vs, now, per_file, all_days, keep_days):
+        """Bir dosyanin kopyalarindan (id, t; eskiden yeniye) silinecekler. En yeni kopya hep kalir."""
+        drop, days = set(), {}
+        for i, t in vs[:-1]:
+            if now - t > keep_days * 86400:
+                drop.add(i)
+            elif now - t > all_days * 86400:  # eskilerde her gunun son hali yeter
+                d = datetime.fromtimestamp(t).date()
+                if d in days:
+                    drop.add(days[d])
+                days[d] = i
+        left = [v for v in vs if v[0] not in drop]
+        while len(left) > per_file:  # cok sik kaydedilen dosya: birbirine en yakin olanlari seyrelt (son 10 hal kalir)
+            k = min(range(1, len(left) - 10), key=lambda j: left[j + 1][1] - left[j][1])
+            drop.add(left.pop(k)[0])
+        return drop
+
+    def prune(self):
+        with self.lock:
+            self.dirty, self.last_prune = False, time.time()
+            now = time.time()
+            con = self.db()
+            try:
+                by = {}
+                for i, p_, t in con.execute("SELECT id, path, t FROM ver ORDER BY id"):
+                    by.setdefault(p_.lower(), (p_, []))[1].append((i, t))
+                drop = set()
+                since = {r[0].lower(): r[1] for r in con.execute("SELECT path, t FROM yok")}
+                for k, (p_, vs) in by.items():
+                    drop |= self._thin(vs, now, self.PER_FILE, self.KEEP_ALL_DAYS, self.KEEP_DAYS)
+                    if os.path.lexists(p_) or not os.path.exists(os.path.splitdrive(p_)[0] + "\\"):
+                        if k in since:
+                            con.execute("DELETE FROM yok WHERE path=?", (p_,))
+                    elif k not in since:
+                        con.execute("INSERT OR REPLACE INTO yok VALUES(?,?)", (p_, now))
+                    elif now - since[k] > self.KEEP_GONE_DAYS * 86400:
+                        drop |= {i for i, _t in vs}
+                con.executemany("DELETE FROM ver WHERE id=?", [(i,) for i in drop])
+                cap = int(load_settings().get("vers_mb") or 1024) * 1024 * 1024
+                newest = {r[0] for r in con.execute("SELECT MAX(id) FROM ver GROUP BY path")}
+                rows = con.execute("SELECT id, hash, size FROM ver ORDER BY id").fetchall()
+                refs, total = {}, 0
+                for _i, h, z in rows:
+                    if h not in refs:
+                        total += z
+                    refs[h] = refs.get(h, 0) + 1
+                for only_old in (True, False):  # once eski haller, yetmezse en eski dosyalarin tek kopyasi
+                    for i, h, z in rows:
+                        if total <= cap:
+                            break
+                        if (i in newest) == only_old or not refs.get(h):
+                            continue
+                        con.execute("DELETE FROM ver WHERE id=?", (i,))
+                        refs[h] -= 1
+                        if not refs[h]:
+                            total -= z
+                con.execute("DELETE FROM yok WHERE path NOT IN (SELECT path FROM ver)")
+                con.commit()
+                live = {r[0] for r in con.execute("SELECT DISTINCT hash FROM ver")}
+            finally:
+                con.close()
+            self._drop_blobs(live)
+
+    def _drop_blobs(self, live):
+        for d in os.scandir(self.DIR):
+            if d.is_dir() and len(d.name) == 2:
+                for f in os.scandir(d.path):
+                    if f.name not in live:
+                        try:
+                            os.remove(f.path)
+                        except OSError:
+                            pass
+
+    def clear(self):
+        with self.lock:
+            con = self.db()
+            try:
+                con.execute("DELETE FROM ver")
+                con.execute("DELETE FROM yok")
+                con.commit()
+            finally:
+                con.close()
+            self._drop_blobs(set())
+            self._clean_temp()
+        return {"ok": True}
+
+    def stats(self):
+        con = self.db()
+        try:
+            n, f = con.execute("SELECT COUNT(*), COUNT(DISTINCT path) FROM ver").fetchone()
+            z = con.execute("SELECT COALESCE(SUM(size), 0) FROM (SELECT DISTINCT hash, size FROM ver)").fetchone()[0]
+        finally:
+            con.close()
+        return {"n": n, "files": f, "size": z}
+
+    # ---- gosterme ve geri donme
+    @staticmethod
+    def _states(rows):
+        """Ust uste ayni icerik tek hal sayilir (ilk kaydedildigi an)."""
+        out = []
+        for r in rows:
+            if not out or out[-1][4] != r[4]:
+                out.append(r)
+        return out
+
+    def of(self, path):
+        exists = os.path.isfile(path)
+        busy = exists and self.on() and self.capture(path) == "retry"
+        con = self.db()
+        try:
+            rows = self._states(con.execute("SELECT id, mtime, size, hash, sig FROM ver WHERE path=? ORDER BY id", (path,)).fetchall())
+        finally:
+            con.close()
+        out = [{"id": r[0], "t": r[1], "size": r[2], "cur": False, "d": r[2] - rows[k - 1][2] if k else None}
+               for k, r in enumerate(rows)][::-1]
+        if out and exists and not busy:
+            out[0]["cur"] = True
+        return {"list": out, "exists": exists, "on": self.on(), "ok": exists is False or self._allowed(path),
+                "big": exists and os.path.getsize(path) > self.MAX_FILE}
+
+    def _row(self, vid):
+        con = self.db()
+        try:
+            return con.execute("SELECT path, mtime, hash FROM ver WHERE id=?", (int(vid),)).fetchone()
+        finally:
+            con.close()
+
+    @staticmethod
+    def _name(path, t):
+        stem, ext = os.path.splitext(os.path.basename(path))
+        return f"{stem[:120]} ({datetime.fromtimestamp(t):%d.%m.%Y %H.%M} hali){ext}"
+
+    def _clean_temp(self):
+        try:
+            for f in os.scandir(self.TEMP):
+                try:
+                    os.chmod(f.path, 0o666)
+                    os.remove(f.path)
+                except OSError:
+                    pass  # hala acik
+        except OSError:
+            pass
+
+    def extract(self, vid):
+        r = self._row(vid)
+        if not r or not os.path.exists(self.blob(r[2])):
+            raise ValueError("Bu hal artık saklı değil.")
+        os.makedirs(self.TEMP, exist_ok=True)
+        stem, ext = os.path.splitext(self._name(r[0], r[1]))
+        dst = os.path.join(self.TEMP, f"{stem}{ext}")
+        if os.path.exists(dst):
+            with open(dst, "rb") as a, open(self.blob(r[2]), "rb") as b:
+                if a.read() == b.read():
+                    return dst
+            dst = unique_target(self.TEMP, os.path.basename(dst))
+        shutil.copyfile(self.blob(r[2]), dst)
+        os.chmod(dst, 0o444)  # yanlislikla buraya kaydedilmesin
+        return dst
+
+    def open(self, vid):
+        os.startfile(self.extract(vid))
+        return {"ok": True}
+
+    def copy(self, vid):
+        r = self._row(vid)
+        if not r or not os.path.exists(self.blob(r[2])):
+            return {"error": "Bu hal artık saklı değil."}
+        folder = os.path.dirname(r[0])
+        if not os.path.isdir(folder):
+            folder = out_folder()
+        dst = unique_target(folder, self._name(r[0], r[1]))
+        try:
+            shutil.copyfile(self.blob(r[2]), dst)
+        except OSError as e:
+            return {"error": f"Kaydedilemedi: {e.strerror or e}"}
+        self.engine._touch([dst])
+        return {"path": dst}
+
+    def restore(self, vid):
+        r = self._row(vid)
+        if not r or not os.path.exists(self.blob(r[2])):
+            return {"error": "Bu hal artık saklı değil."}
+        path = r[0]
+        with self.lock:
+            back = None
+            if os.path.exists(path):  # once simdiki hal saklanir; saklanamiyorsa dosyaya dokunulmaz
+                if self.capture(path, force=True) not in ("ok", "same"):
+                    return {"error": "Dosyanın şimdiki hali saklanamadı, bu yüzden değiştirilmedi. Dosya açıksa kapatıp yeniden "
+                                     "deneyin ya da “Yanına kaydet”i kullanın."}
+                back = next((x["id"] for x in self.of(path)["list"]), None)
+            tmp = os.path.join(os.path.dirname(path), f"~nd{os.getpid()}{int(time.time() * 1000)}.tmp")
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                shutil.copyfile(self.blob(r[2]), tmp)
+                if os.path.exists(path):
+                    import ctypes
+                    # izinler ve dosya ozellikleri korunur; dosya Office'te aciksa basarisiz olur ve hicbir sey degismez
+                    if not ctypes.windll.kernel32.ReplaceFileW(path, tmp, None, 0, None, None):
+                        raise PermissionError(13, "kullanımda")
+                else:
+                    os.replace(tmp, path)
+                os.utime(path)
+            except OSError:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                return {"error": "Dosya şu an açık ya da yazılamıyor. Word / Excel'de kapatıp yeniden deneyin."}
+            self.capture(path, force=True)
+        log_events([(path, "restored", f"{datetime.fromtimestamp(r[1]):%d.%m.%Y %H:%M} hali", "Neredeydi", False)])
+        self.engine._touch([path])
+        return {"ok": True, "back": back, "path": path}
+
+    def listing(self):
+        """Uzerine kaydedilmis (en az iki hali olan) ve artik yerinde olmayan belgeler."""
+        con = self.db()
+        by = {}
+        try:
+            for i, p_, m_, z, sig, t in con.execute("SELECT id, path, mtime, size, sig, t FROM ver ORDER BY id"):
+                by.setdefault(p_.lower(), (p_, []))[1].append((i, m_, z, t, sig))
+        finally:
+            con.close()
+        out, now = [], time.time()
+        today = datetime.combine(datetime.now().date(), datetime.min.time()).timestamp()
+        for p_, vs in by.values():
+            vs = self._states(vs)
+            there = os.path.exists(p_)
+            if (there and len(vs) < 2) or (not there and not os.path.exists(os.path.splitdrive(p_)[0] + "\\")):
+                continue
+            last = vs[-1]
+            nm = os.path.basename(p_)
+            d = row_dict((p_, nm, os.path.splitext(nm)[1][1:].lower(), 0, last[2], last[1], None, 0))
+            shrunk = there and vs[-2][2] > 20000 and last[2] < vs[-2][2] * 0.5
+            d.update(vn=len(vs), vgone=not there, vshrunk=shrunk,
+                     hdr="Artık yerinde olmayanlar — son hali saklı" if not there else "Bugün değişenler" if last[1] >= today
+                     else "Son 7 gün" if now - last[1] < 7 * 86400 else "Daha önce")
+            out.append(d)
+        order = {"Bugün değişenler": 0, "Son 7 gün": 1, "Daha önce": 2}
+        out.sort(key=lambda d: (order.get(d["hdr"], 3), -d["mtime"]))
+        return out
+
+
 class Engine:
     def __init__(self):
         db_init()
@@ -4761,6 +5507,12 @@ class Engine:
         tm = threading.Timer(25, lambda: None if self.cidx.get("running") else self.start_analysis())
         tm.daemon = True
         tm.start()
+        try:
+            self.vers = Versions(self)
+            if not self.scan["running"]:
+                self.vers.sweep()  # tarama yapilmayacaksa ilk kopyalar simdi
+        except (OSError, sqlite3.Error):
+            self.vers = None
         self.live = None
         if st.get("live_on", True):
             try:
@@ -4768,6 +5520,19 @@ class Engine:
             except Exception:
                 self.live = None
         threading.Thread(target=self._mail_loop, daemon=True).start()
+        threading.Thread(target=self._backup_loop, daemon=True).start()
+
+    def _backup_loop(self):
+        time.sleep(60)  # acilisi yavaslatmasin
+        while True:
+            try:
+                auto_backup()
+                self.backup_error = None
+                if os.path.exists(BAD_DB) and time.time() - os.path.getmtime(BAD_DB) > 14 * 86400:
+                    _db_remove(BAD_DB)  # onarimdan kalan buyuk dosya
+            except (OSError, sqlite3.Error) as e:
+                self.backup_error = str(e)
+            time.sleep(600)
 
     # ---- tarama
     def start_index(self):
@@ -4789,6 +5554,8 @@ class Engine:
                 con.close()
                 self.last = time.time()
                 self.scan.update(running=False)
+                if getattr(self, "vers", None):
+                    self.vers.sweep()
                 _SPACE_CACHE.clear()
                 if load_settings().get("content_on", True):
                     self.start_content_index()
@@ -4857,7 +5624,25 @@ class Engine:
         live = self.live.info() if getattr(self, "live", None) else {"n": 0, "on": False, "last": []}
         return {"scan": self.scan, "cidx": self.cidx, "total": self.total, "last": self.last, "live": live,
                 "lowdisk": self.disk_warning(), "due": self.due_count(), "dues": self.dues_soon(), "radar": self.radar_count(), "bag": self.bag_count(),
-                "mail": {k: v for k, v in (getattr(self, "_mail", None) or {}).items() if k in ("running", "new", "phase")}}
+                "mail": {k: v for k, v in (getattr(self, "_mail", None) or {}).items() if k in ("running", "new", "phase")},
+                "recovered": self._recovery()}
+
+    @staticmethod
+    def _recovery(done=False):
+        """Dizin onarildiysa kullaniciya bir kez soylenecek bilgi."""
+        if not os.path.exists(RECOVERY_PATH):
+            return None
+        if done:
+            try:
+                os.remove(RECOVERY_PATH)
+            except OSError:
+                pass
+            return {"ok": True}
+        try:
+            with open(RECOVERY_PATH, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
 
     def shutdown(self):
         ci = self.cindexer
@@ -4911,6 +5696,11 @@ class Engine:
             return {"rows": self.attach_marks(self._opened(p)), "opened": True}
         if p.get("preset") == "gone":
             return self.gone(p)
+        if p.get("preset") == "versions":
+            rows = self.vers.listing() if self.vers else []
+            return {"rows": self.attach_marks(rows), "special": "versions", "summary": {
+                "n": sum(1 for r in rows if not r["vgone"]), "gone": sum(1 for r in rows if r["vgone"]), "on": Versions.on(),
+                "files": self.vers.stats()["files"] if self.vers else 0}}
         if p.get("preset") == "frequent":
             return self.frequent(p)
         if p.get("preset") == "doctypes":
@@ -5921,8 +6711,13 @@ class Engine:
         except Exception:
             pass
 
-    @staticmethod
-    def _repath(con, pairs):
+    def _repath(self, con, pairs):
+        pairs = list(pairs)
+        if getattr(self, "vers", None):
+            try:
+                self.vers.repath(pairs)
+            except sqlite3.Error:
+                pass
         for old, new in pairs:
             for t in ("marks", "notes", "runs", "reminders", "calev"):
                 try:
@@ -6582,11 +7377,33 @@ class Engine:
     def media(path):
         return media_info(path)
 
+    # ---- onceki haller
+    def version_op(self, p):
+        v, op = self.vers, p.get("op")
+        if not v:
+            return {"error": "Önceki haller şu an kullanılamıyor."}
+        if op == "list":
+            return v.of(p.get("path") or "")
+        if op == "clear":
+            return v.clear()
+        try:
+            return {"open": v.open, "copy": v.copy, "restore": v.restore}[op](p.get("id"))
+        except ValueError as e:
+            return {"error": str(e)}
+
+    def compare_any(self, a, b):
+        """Karsilastirma; 'ver:12' saklanan bir hali gosterir."""
+        try:
+            a, b = (self.vers.extract(x[4:]) if str(x).startswith("ver:") else x for x in (a, b))
+        except ValueError as e:
+            return {"error": str(e)}
+        return self.compare_docs(a, b)
+
     # ---- ayarlar (genisletilmis)
     UI_KEYS = {"search_mode": ("name", "content"), "font": ("small", "normal", "large", "xlarge"),
                "density": ("normal", "compact"), "palette": ("pro", "classic"), "mail_months": tuple(MAIL_MONTHS)}
     BOOL_KEYS = ("hide_sys", "show_del", "smart", "confirm_trash", "content_on", "ocr_on", "live_on", "update_check",
-                 "tray_on", "mail_on")
+                 "tray_on", "mail_on", "vers_on")
 
     def settings_get(self):
         s = load_settings()
@@ -6608,7 +7425,7 @@ class Engine:
                    desktop=os.path.exists(sc["desktop"]), startup=os.path.exists(sc["startup"]),
                    storage={"index": size_of(DB_PATH, DB_PATH + "-wal"), "content": size_of(CDB_PATH, CDB_PATH + "-wal"),
                             "thumbs": size_of(os.path.join(APP_DIR, "onizleme"))},
-                   last_scan=self.last, total=self.total,
+                   last_scan=self.last, total=self.total, vers=self.vers.stats() if self.vers else None, backups=self.backup_list(), backup_error=getattr(self, "backup_error", None),
                    net_offline=[x for x in getattr(self, "net_offline", []) or []])
         return out
 
@@ -6624,6 +7441,8 @@ class Engine:
         for k in self.BOOL_KEYS:
             if k in p:
                 s[k] = bool(p[k])
+        if p.get("vers_mb") in (512, 1024, 3072):
+            s["vers_mb"] = p["vers_mb"]
         if p.get("scan_mode") in ("start", "daily", "manual"):
             s["scan_mode"] = p["scan_mode"]
         if "max_results" in p:
@@ -6681,6 +7500,10 @@ class Engine:
         # degisikliklerin hemen etkisi
         if rm or "drive" in p:
             self.start_index()
+        if self.vers and "vers_mb" in p:
+            self.vers.prune()
+        if self.vers and p.get("vers_on"):
+            self.vers.sweep()
         if "live_on" in p:
             if s["live_on"] and not getattr(self, "live", None):
                 try:
@@ -6740,9 +7563,7 @@ class Engine:
             data = {"app": "Neredeydi", "version": APP_VERSION, "created": datetime.now().isoformat(timespec="seconds"),
                     "settings": {k: v for k, v in load_settings().items() if k not in ("last_update", "update_info")},
                     "ui": ui or {}}
-            for t, cols in (("marks", "path, star, tags, t"), ("notes", "path, note, nnote, t"),
-                            ("reminders", "path, due, text, t, rep"), ("runs", "path, n, t")):
-                data[t] = [list(r) for r in con.execute(f"SELECT {cols} FROM {t}")]
+            data.update(get_user_rows(con, [t for t in USER_TABLES if t != "mailatt"]))  # gonderen adresleri dosyaya girmesin
         finally:
             con.close()
         dst = unique_target(out_folder(), f"Neredeydi yedek {datetime.now():%Y-%m-%d}.json")
@@ -6750,6 +7571,32 @@ class Engine:
             json.dump(data, f, ensure_ascii=False, indent=1)
         self._touch([dst])
         return {"path": dst, "counts": {t: len(data[t]) for t in ("marks", "notes", "reminders", "runs")}}
+
+    @staticmethod
+    def backup_list():
+        out = []
+        for p_, t in backup_files():
+            d = read_backup(p_)
+            if d:
+                out.append({"f": os.path.basename(p_), "t": t, "auto": os.path.basename(p_).startswith("Otomatik"),
+                            "notes": len(d.get("notes") or []) + len(d.get("daynotes") or []),
+                            "marks": len(d.get("marks") or []), "rem": len(d.get("reminders") or [])})
+        return out
+
+    def import_auto(self, name):
+        """Otomatik yedekten geri yukler (yalnizca kayitlar; ayarlar degismez)."""
+        path = next((p_ for p_, _t in backup_files() if os.path.basename(p_) == name), None)
+        data = read_backup(path) if path else None
+        if not data:
+            return {"error": "Yedek dosyası okunamadı."}
+        auto_backup("Geri yükleme öncesi", force=True)
+        con = db_connect()
+        try:
+            counts = put_user_rows(con, data)
+            con.commit()
+        finally:
+            con.close()
+        return {"counts": counts}
 
     def import_data(self):
         out = {}
@@ -6775,14 +7622,8 @@ class Engine:
         except (OSError, ValueError):
             return {"error": "Dosya okunamadı."}
         con = db_connect()
-        counts = {}
         try:
-            for t, n_ in (("marks", 4), ("notes", 4), ("reminders", 5), ("runs", 3)):
-                rows = [r for r in data.get(t) or [] if isinstance(r, list) and len(r) == n_]
-                con.executemany(f"INSERT OR REPLACE INTO {t} VALUES({','.join('?' * n_)})"
-                                if t != "reminders" else
-                                "INSERT OR REPLACE INTO reminders(path, due, text, t, rep) VALUES(?,?,?,?,?)", rows)
-                counts[t] = len(rows)
+            counts = put_user_rows(con, data)
             con.commit()
         finally:
             con.close()
@@ -8860,7 +9701,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/api/exportdata":
                 out = e.export_data(data.get("ui"))
             elif route == "/api/importdata":
-                out = e.import_data()
+                out = e.import_auto(data.get("auto")) if data.get("auto") else e.import_data()
+            elif route == "/api/recovered":
+                out = e._recovery(done=True) or {"ok": True}
             elif route == "/api/reread":
                 out = e.reread_documents()
             elif route == "/api/clearthumbs":
@@ -8890,7 +9733,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/api/fulltext":
                 out = e.full_text(data.get("path"))
             elif route == "/api/comparedocs":
-                out = e.compare_docs(data.get("a"), data.get("b"))
+                out = e.compare_any(data.get("a"), data.get("b"))
+            elif route == "/api/versions":
+                out = e.version_op(data)
             elif route == "/api/imgpdf":
                 out = e.images_pdf(data.get("paths") or [])
             elif route == "/api/shrink":
@@ -9453,7 +10298,7 @@ def main():
     if "--icerik-tara" in sys.argv:
         setup_error_log()
         disable_power_throttling()
-        db_init(check=False)
+        db_init(check=False, repair=False)  # onarim yalnizca ana uygulamanin isi
         content_child()
         return
     setup_error_log()
@@ -9584,6 +10429,10 @@ def main():
     if tray:
         tray.stop()
     ENGINE.shutdown()
+    try:
+        auto_backup()
+    except (OSError, sqlite3.Error):
+        pass
     mark_clean_exit()
     srv.shutdown()
     # Arka plandaki is parcaciklarini (zamanlayici, canli takip...) beklemeden hemen kapan: yoksa surec bir sure

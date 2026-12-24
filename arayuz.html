@@ -703,6 +703,10 @@ body.compact .row .sub{font-size:12px}
 #quick .navg.closed.has-on .navh{color:var(--accent)}
 @media (max-width:900px){#quick .navh{justify-content:center;padding:8px 0 3px}#quick .navh span{display:none}}
 @media (max-width:900px){.app{grid-template-columns:64px 1fr}.side .lbl,.side h4,.brand b,.idx{display:none}.body{grid-template-columns:1fr}.pvcard{display:none}}
+.vpill{display:inline-block;padding:0 7px;border-radius:9px;background:var(--accent-soft);color:var(--accent);font-weight:600}.vpill.bad{background:var(--danger-soft);color:var(--danger)}
+.verl{display:flex;flex-direction:column;gap:6px;margin-top:8px}.veri{border:1px solid var(--line);border-radius:10px;padding:9px 11px}.veri.cur{border-style:dashed}.veri .vt{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.veri small{color:var(--muted);font-size:12px}
+.veri .va{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.veri .va button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:7px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}.veri .va button:hover{border-color:var(--accent);color:var(--accent)}.veri .va button.p{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
+.bklist{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:4px}.bklist label{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}.bklist small{display:block;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -871,13 +875,13 @@ const TYPES = [["all","Tümü",""],["dir","Klasör","#f4b400"],["word","Word","#
   ["text","Metin","#5d6b82"],["zip","Arşiv","#8a6d3b"],["mail","E-posta","#0b76d1"],["app","Program","#344054"]];
 const QUICK = [["opened","Son açtıklarım","clock"],["frequent","Sık açtıklarım","fire"],["timeline","Zaman tüneli","cal"],["recent","Son değiştirdiklerim","edit"],
   ["downloads","Son indirilenler","download"],["mail","E-posta ekleri","mail"],["starred","Yıldızlılar","star"],["doctypes","Belge türleri","doctype"],["kvkk","KVKK taraması","shield"],["firms","Firma dosyası","firm"],["recon","Fatura ve mutabakat","recon"],["notes","Notlu dosyalar","note"],["reminders","Hatırlatmalar","bell"],["dues","Vadeler ve süreler","hourglass"],["radar","Erken uyarı","radar"],["meet","Toplantı çantası","bag"],["prices","Fiyat hafızası","price"],["deleted","Silinen dosyalar","bin"],["gone","Kaybolan dosyalar","ghost"],["sources","Nereden indirdim?","globe"],
-  ["unsaved","Kurtarılan Office belgeleri","rescue"],["big","En büyük dosyalar","big"],["dupes","Kopya dosyalar","copy"],["similar","Benzer fotoğraflar","photos"],
+  ["versions","Üzerine kaydedilenler","undo"],["unsaved","Kurtarılan Office belgeleri","rescue"],["big","En büyük dosyalar","big"],["dupes","Kopya dosyalar","copy"],["similar","Benzer fotoğraflar","photos"],
   ["oldbig","Eski büyük dosyalar","archive"],["space","Disk alanı","pie"],["organize","İndirilenleri düzenle","sort"],["compare","Klasör karşılaştır","compare"],["cleanup","Temizlik","broom"]];
 
 /* kenar cubugu gruplari: ac/kapa durumu hatirlanir */
 const NAV_GROUPS = [["find","Hızlı erişim",["opened","frequent","recent","downloads","mail","starred","notes","reminders"]],
   ["work","İş araçları",["radar","meet","prices","timeline","dues","firms","recon","doctypes","kvkk"]],
-  ["rescue","Kurtarma",["deleted","gone","sources","unsaved"]],
+  ["rescue","Kurtarma",["deleted","versions","gone","sources","unsaved"]],
   ["clean","Düzen ve temizlik",["big","dupes","similar","oldbig","space","organize","compare","cleanup"]]];
 const navClosed = new Set(JSON.parse(localStorage.getItem("nd_navc") || '["rescue","clean"]'));
 
@@ -966,7 +970,7 @@ function buildSide(locs){
   syncUI();
 }
 /* konum secilince, konuma gore suzulemeyen ekranlardan normal listeye gec */
-const NO_LOC = new Set(["timeline","space","compare","gone","sources","cleanup","opened","frequent","notes","reminders","doctypes","kvkk","recon","firms","dues","mail","radar","meet","prices"]);
+const NO_LOC = new Set(["timeline","space","compare","gone","versions","sources","cleanup","opened","frequent","notes","reminders","doctypes","kvkk","recon","firms","dues","mail","radar","meet","prices"]);
 function leaveSpecial(){ if(NO_LOC.has(S.preset)){ S.preset = null; $("#extra").classList.remove("on"); } }
 function syncUI(){
   document.querySelectorAll("#quick button[data-p]").forEach(b=>b.classList.toggle("on", b.dataset.p===S.preset));
@@ -1256,6 +1260,7 @@ function specialCount(res){
     setCount(rows.length ? `${fmtNum(s.high)} yüksek, ${fmtNum(s.mid)} orta, ${fmtNum(s.low)} düşük riskli dosya — gereksizleri çöpe atın, gerekenleri erişimi kısıtlı bir klasöre taşıyın (sağ tık → Bir klasörde topla)${s.partial?" · inceleme sürüyor":""}` : "Kişisel veri içeren dosya bulunamadı");
     return; }
   if(res.special==="reminders"){ if(!rows.length) showEmpty("norem"); setCount(rows.length ? `${fmtNum(s.n)} hatırlatma` + (s.due ? ` · ${fmtNum(s.due)} tanesinin zamanı geldi` : "") + " — işiniz bitince sağdan “Tamamlandı” deyin" : "Hatırlatma yok"); return; }
+  if(res.special==="versions"){ if(!rows.length) showEmpty("noversions"); setCount(!s.on ? "Önceki halleri saklama kapalı — Ayarlar › Veri ve gizlilik'ten açabilirsiniz" : rows.length ? `${fmtNum(s.n)} belge değişmiş, önceki hali saklı` + (s.gone ? ` · ${fmtNum(s.gone)} belge artık yerinde değil` : "") + " — belgeyi seçip sağdan “Önceki halleri”ne bakın" : `${fmtNum(s.files)} belge izleniyor, henüz üzerine kaydedilen yok`); return; }
   if(res.special==="notes"){ if(!rows.length) showEmpty("nonotes"); setCount(rows.length ? `Not yazdığınız ${fmtNum(rows.length)} dosya — en son not yazılan üstte` : "Henüz not yok"); return; }
   if(res.special==="frequent"){ if(!rows.length) showEmpty("nofreq"); setCount(rows.length ? `Neredeydi'den en çok açtığınız ${fmtNum(rows.length)} dosya` : "Henüz bir şey açmadınız"); return; }
   if(!rows.length){ showEmpty({gone:"nogone", sources:"nosources", cleanup:"noclean", compare:"nocompare"}[res.special]); }
@@ -2116,6 +2121,7 @@ function rowHTML(r, i){
     loc = `<span class="pill ${nc}">${esc(r.note)}</span>${esc(r.folder)}`; }
   const rev = r.wev || r.ev;
   if(rev && !r.note && !r.lost && !r.target && r.grp === undefined && !r.was) loc = `${evLabel(rev)} · ${loc}`;
+  if(r.vn) loc = `<span class="vpill${r.vshrunk?" bad":""}">${r.vgone?"Son hali saklı":r.vshrunk?"Çok küçülmüş, kontrol edin":`${fmtNum(r.vn-1)} önceki hali var`}</span> · ${loc}`;
   if(r.due) loc = `<span class="remi${r.due*1000<=Date.now()?" late":""}">⏰ ${r.rep?"↻ ":""}${fmtDue(r.due)}${r.rtext?": "+esc(r.rtext):""}</span> · ${loc}`;
   if(r.unote) loc = `<span class="unotei">${r.by_note?"Notunda geçiyor":"Not"}: ${hl(r.unote, nameWords)}</span> · ${loc}`;
   return head + `<div class="row${r.del?" del":""}${selSet.has(i)?" sel":""}" data-i="${i}">${badge(r)}
@@ -2231,6 +2237,7 @@ function showEmpty(kind){
     nofirm:["firm","Bu firmayla ilgili belge bulunamadı","Adın farklı bir yazılışını deneyin (ör. yalnızca ilk kelime) ya da vergi numarasını yazın.",""],
     nokvkk:["shield","Kişisel veri içeren dosya bulunamadı","Okunan belgelerin hiçbirinde doğrulanmış TC kimlik, IBAN ya da kart numarası yok.",""],
     norem:["bell","Hatırlatma yok","Bir dosyayı seçin, sağdaki “+ Hatırlat”a basın: “Yarın”, “Gelecek hafta” ya da bir tarih seçin. Zamanı gelince Neredeydi size hatırlatır (uygulama açıkken) ve dosya burada en üstte durur.",""],
+    noversions:["undo","Henüz üzerine kaydedilmiş belge yok","Word, Excel ve PowerPoint dosyalarınız kaydedildikçe bir kopyası saklanır. Yanlışlıkla üzerine kaydederseniz belge burada görünür; tek tıkla önceki haline dönersiniz.",""],
     nonotes:["note","Henüz hiçbir dosyaya not yazmadınız","Bir dosyayı seçin, sağdaki “+ Not ekle”ye basın: “Ödendi”, “Ahmet Bey'e gönderildi”, “Asıl sözleşme bu” gibi. Notlar burada toplanır ve aramada da bulunur — notunda geçen kelimeyi yazmanız yeter.",""],
     nofreq:["fire","Henüz Neredeydi'den bir şey açmadınız","Buradan açtığınız dosyalar sayılır; en çok açtıklarınız burada ve aramalarda en üstte görünür.",""],
     nosimilar:["photos","Benzer fotoğraf bulunamadı","Seçili konumdaki fotoğrafların hiçbiri birbirine çok benzemiyor (aynı kare, küçültülmüş ya da yeniden kaydedilmiş kopya, seri çekim).",""],
@@ -2404,6 +2411,9 @@ async function preview(r){
   else addTab("main","Önizleme",()=>{ B.innerHTML = `<div class="note">Bu dosya türü için önizleme yok. “Aç” ile açabilirsiniz.</div>`; });
   drawTabs(first); show(first);
 
+  // --- onceki halleri (uzerine kaydedilen belgeler)
+  if(!r.dir && !r.del && VER_EXT.has(r.ext)) verList(r).then(v => { if(my!==pvSeq) return; const n = v.list.filter(x=>!x.cur).length; if(!n) return;
+    addTab("vers", `Önceki halleri (${fmtNum(n)})`, () => verView(r, B, v)); const on = S.preset==="versions" ? "vers" : (T.querySelector("button.on")||{}).dataset?.t || first; drawTabs(on); if(on==="vers") show(on); }).catch(()=>{});
   // --- bu dosyanin gecmisi (adi degisti, tasindi, acildi...)
   const hist = await histP;
   if(my!==pvSeq) return;
@@ -2441,6 +2451,7 @@ async function act(a){
   const s = selected(); if(!s.length) return;
   if(a==="open") return openSel();
   if(a==="cal") return calOpen(s);
+  if(a==="vers"){ modal("Önceki halleri", `<div id="verBox"><div class="note">Bakılıyor…</div></div>`, [["Kapat","pri"]]); $("#modal .dlg").classList.add("wide"); return verView(s[0], $("#verBox")); }
   if(a==="phone") return phoneSend(s.filter(r=>!r.dir && !r.del));
   if(a==="reveal"){ await api("/api/reveal", {items:s.map(r=>({path:r.path, del:r.del}))}); }
   if(a==="copy") copyPaths();
@@ -2586,6 +2597,29 @@ const CONV_IMG = new Set(["jpg","jpeg","png","bmp","gif","tif","tiff"]);
 const isConvImg = r => !r.dir && !r.del && CONV_IMG.has(r.ext);
 const canRecon = s => s.length>=1 && s.length<=2 && s.every(r => !r.dir && !r.del && REC_EXT.has(r.ext));
 const canCompare = s => s.length===2 && s.every(r => !r.dir && !r.del && DOC_EXT.has(r.ext));
+/* ---------------- belgenin onceki halleri */
+const VER_EXT = new Set(["docx","docm","doc","xlsx","xlsm","xlsb","xls","pptx","pptm","ppt"]);
+const verList = r => api("/api/versions", {op:"list", path:r.path}, null, 60000);
+async function verView(r, el, v){
+  if(!v){ try { v = await verList(r); } catch(e){ el.innerHTML = `<div class="note">Önceki hallere bakılamadı.</div>`; return; } }
+  const L = v.list, old = L.filter(x => !x.cur);
+  if(!old.length){ el.innerHTML = `<div class="note">${svg("undo")}<span>${!v.on ? "Önceki halleri saklama kapalı. Ayarlar › Veri ve gizlilik'ten açabilirsiniz." : v.big ? "Bu belge 50 MB'tan büyük; önceki halleri saklanmıyor." : !v.ok ? "Bu belge izlenen yerlerin dışında (sunucu, USB, e-posta ekleri ya da taranmayan klasör); önceki halleri saklanmıyor." : `<b>${esc(r.name)}</b> henüz değişmedi. Şimdiki hali saklandı; üzerine kaydederseniz buradan geri dönebilirsiniz.`}</span></div>`; return; }
+  el.innerHTML = `<div class="note">${svg("undo")}<span>${v.exists ? "Bu belgenin kaydedilen halleri, en yeni üstte. “Bu hale dön” derseniz şimdiki hali de saklanır; istediğinizde geri alırsınız." : "Belge artık yerinde değil, ama son halleri saklı. “Bu hale dön” derseniz eski yerine geri konur."}</span></div>
+    <div class="verl">${L.map((x,i) => `<div class="veri${x.cur?" cur":""}" data-i="${i}"><div class="vt"><b>${esc(fmtWhen(x.t))}</b>${x.cur?`<span class="pill ok">Şimdiki hali</span>`:""}<small>${fmtSize(x.size)}${x.d ? ` · ${x.d>0?"+":"−"}${fmtSize(Math.abs(x.d))}` : ""}</small></div>
+      ${x.cur ? "" : `<div class="va"><button data-v="open" title="Salt okunur bir kopya açılır; belgeniz değişmez">Aç</button>${v.exists ? `<button data-v="diff" title="Bu halden bugüne ne değişmiş?">Farkı gör</button>` : ""}<button data-v="copy" title="Belgenin yanına ayrı bir dosya olarak kaydeder">Yanına kaydet</button><button data-v="restore" class="p">Bu hale dön</button></div>`}</div>`).join("")}</div>`;
+  el.querySelectorAll("[data-v]").forEach(b => b.onclick = async e => { e.stopPropagation();
+    const x = L[+b.closest(".veri").dataset.i], op = b.dataset.v, when = fmtWhen(x.t);
+    if(op==="diff"){ const c = L.find(y=>y.cur); return compareDocs({path:"ver:"+x.id, name:`${r.name} (${when})`, mtime:x.t, folder:"saklanan hali"}, {path:r.path, name:r.name, mtime:(c||r).t||r.mtime, folder:"şimdiki hali"}); }
+    const go = async () => { b.disabled = true; let q; try { q = await api("/api/versions", {op, id:x.id}, null, 60000); } catch(err){ q = {error:"İşlem yapılamadı."}; } b.disabled = false;
+      if(q.error){ modal("Yapılamadı", `<div class="note">${esc(q.error)}</div>`, [["Tamam","pri"]]); return; }
+      if(op==="open") return toast("Kopya açılıyor (salt okunur)");
+      if(op==="copy") return toast(`Yanına kaydedildi: ${q.path.split("\\").pop()}`);
+      const again = () => { if(S.q || S.preset) search(); else preview(r); };
+      toast(`${when} haline dönüldü`, q.back ? async () => { const u = await api("/api/versions", {op:"restore", id:q.back}, null, 60000); toast(u.error || "Geri alındı"); again(); } : null);
+      again(); };
+    if(op!=="restore") return go();
+    modal(v.exists ? "Belge bu haline dönsün mü?" : "Belge geri konsun mu?", `<div class="note">${svg("undo")}<span><b>${esc(r.name)}</b><br>${esc(when)} · ${fmtSize(x.size)}</span></div><div style="margin-top:10px">${v.exists ? "Şimdiki hali silinmez, “Önceki halleri”nde saklanır. Belge Word ya da Excel'de açıksa önce kapatın." : `Eski yerine konur: ${esc(r.folder)}`}</div>`, [["Vazgeç",""],["Bu hale dön","pri"]], i => { if(i===1) go(); }); });
+}
 async function compareDocs(a, b){
   modal("Karşılaştırılıyor…", `<div class="note">${svg("diff")}Belgeler okunuyor…</div>`, [["Kapat",""]]);
   $("#modal .dlg").classList.add("wide");
@@ -2742,16 +2776,24 @@ async function openSettings(tab){
         <small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">Otomatik: Windows'un açık/koyu ayarına uyar.</small></div>
       <div><h4>Yazı boyutu</h4>${seg("font", [["small","Küçük"],["normal","Normal"],["large","Büyük"],["xlarge","Çok büyük"]])}</div>
       <div><h4>Liste görünümü</h4>${seg("density", [["normal","Rahat"],["compact","Sıkışık (daha çok satır)"]])}</div>`,
-    veri: () => `<div><h4>Yedek</h4>
-        <small style="display:block;color:var(--muted);font-size:12px;margin-bottom:8px">Yıldızlar, etiketler, notlar, hatırlatmalar, sabitlenen klasörler, kayıtlı aramalar ve ayarlar tek dosyaya kaydedilir. Yeni bilgisayara geçerken ya da yeniden kurarken geri yükleyin.</small>
-        <button class="btn" id="stExport">${svg("backup")}Yedek al</button> <button class="btn" id="stImport">${svg("undo")}Yedekten geri yükle…</button></div>
+    veri: () => { const bk = st.backups||[], last = bk.find(b=>b.auto); return `<div><h4>Otomatik yedek</h4>
+        <div class="note" id="bkState">${svg("shield")}<span>${st.backup_error ? `<b>Son yedek alınamadı.</b> 10 dakika içinde yeniden denenecek.` : last ? `<b>Notlarınız korunuyor.</b> Son yedek: ${fmtWhen(last.t)} · ${fmtNum(last.notes)} not, ${fmtNum(last.marks)} yıldız/etiket, ${fmtNum(last.rem)} hatırlatma` : `Not, yıldız ya da hatırlatma eklediğinizde yedek kendiliğinden alınır.`}</span></div>
+        <small style="display:block;color:var(--muted);font-size:12px;margin:8px 0">Değişiklik oldukça 10 dakikada bir kaydedilir, değişiklik yapılan son 14 gün saklanır. Dosya listesi bozulursa notlarınız buradan kendiliğinden geri gelir.</small>
+        ${bk.length ? `<button class="btn" id="stAuto">${svg("undo")}Önceki bir güne dön…</button>` : ""}</div>
+      <div><h4>Belgelerin önceki halleri</h4>
+        ${chk("stVers", st.vers_on, "Word, Excel ve PowerPoint dosyalarının önceki hallerini sakla", "Yanlışlıkla üzerine kaydederseniz belgeye sağ tıklayıp “Önceki halleri”nden geri dönersiniz. Sunucudaki, USB'deki ve 50 MB'tan büyük dosyalar saklanmaz.")}
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><span style="font-size:13px">En fazla yer:</span>${seg("vers_mb", [[512,"500 MB"],[1024,"1 GB"],[3072,"3 GB"]])}</div>
+        <small style="display:block;color:var(--muted);font-size:12px;margin-top:6px">${st.vers && st.vers.n ? `Şu an ${fmtNum(st.vers.files)} belge korunuyor, ${fmtSize(st.vers.size)} yer kaplıyor · <button class="lnkb" id="stVersClr">Saklananları sil</button><br>` : ""}Son 7 günün her kaydı, 90 güne kadar her günün son hali saklanır. Kopyalar yalnızca bu bilgisayarda durur.</small></div>
+      <div><h4>Dosyaya yedek</h4>
+        <small style="display:block;color:var(--muted);font-size:12px;margin-bottom:8px">Yıldızlar, etiketler, notlar, gün notları, hatırlatmalar, takvim kayıtları, sabitlenen klasörler, kayıtlı aramalar ve ayarlar tek dosyaya kaydedilir. Yeni bilgisayara geçerken ya da yeniden kurarken geri yükleyin.</small>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="stExport">${svg("backup")}Yedek al</button><button class="btn" id="stImport">${svg("undo")}Yedekten geri yükle…</button></div></div>
       <div><h4>Disk kullanımı</h4><div class="kv" style="font-size:13px">
         <span>Dosya listesi</span><span>${fmtSize(st.storage.index)} · ${fmtNum(st.total)} öğe</span>
         <span>Belge içerikleri</span><span>${fmtSize(st.storage.content)} · <button class="lnkb" id="stReread">Baştan oku</button></span>
         <span>Önizleme önbelleği</span><span>${fmtSize(st.storage.thumbs)} · <button class="lnkb" id="stThumbs">Temizle</button></span></div></div>
       <div><h4>Gizlilik</h4>
         <button class="lnkb" id="stClrRecent">Son aramaları temizle</button> · <button class="lnkb" id="stClrRuns">“Sık açtıklarım” sayılarını sıfırla</button>
-        <small style="display:block;color:var(--muted);font-size:12px;margin-top:6px">Tüm veriler yalnızca bu bilgisayarda: ${esc(st.data_dir)} · <button class="lnkb" id="stOpenData">Klasörü aç</button></small></div>`,
+        <small style="display:block;color:var(--muted);font-size:12px;margin-top:6px">Tüm veriler yalnızca bu bilgisayarda: ${esc(st.data_dir)} · <button class="lnkb" id="stOpenData">Klasörü aç</button></small></div>`; },
     hakkinda: () => `<div style="display:flex;gap:14px;align-items:center"><img src="/favicon.ico" style="width:48px;height:48px"><div><b style="font-size:18px">Neredeydi</b><br><span style="color:var(--muted)">Sürüm ${esc(st.version)} · Windows için Türkçe dosya bulma ve düzenleme</span></div></div>
       <div style="font-size:13.5px;line-height:1.6">Her şey yalnızca bu bilgisayarda çalışır; hiçbir dosya ya da bilgi internete gönderilmez (güncelleme kontrolünü açarsanız yalnızca sürüm numarasına bakılır).</div>
       <div style="font-size:13.5px"><button class="lnkb" id="stRepo">GitHub sayfası</button> · <button class="lnkb" id="stIssues">Hata bildir / öneri yaz</button> · MIT lisansı</div>`,
@@ -2761,7 +2803,7 @@ async function openSettings(tab){
     const B = $("#mB"), on = (id, fn) => { const x = B.querySelector("#"+id); if(x) x.onclick = fn; }, ch = (id, fn) => { const x = B.querySelector("#"+id); if(x) x.onchange = fn; };
     B.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { setTab = b.dataset.tab; draw(); });
     B.querySelectorAll("[data-seg]").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = async () => {
-      const key = g.dataset.seg, v = key==="max_results" ? +b.dataset.v : b.dataset.v;
+      const key = g.dataset.seg, v = key==="max_results" || key==="vers_mb" ? +b.dataset.v : b.dataset.v;
       await save({[key]: v}); if(key==="theme") applyTheme(v); if(key==="font" || key==="density" || key==="palette") applyLook(st);
       if(key==="search_mode" && !S.q) setMode(v); }));
     ch("stDesk", async e => { const r = await api("/api/shortcut", {kind:"desktop", on:e.target.checked}, null, 60000); if(r.error) toast(r.error); else toast(e.target.checked ? "Masaüstü kısayolu oluşturuldu — Ctrl+Alt+N ile açılır" : "Masaüstü kısayolu kaldırıldı"); openSettings(); });
@@ -2790,6 +2832,15 @@ async function openSettings(tab){
     on("stImport", async () => { toast("Yedek dosyasını seçin…"); let r; try { r = await api("/api/importdata", {}, "pick", 600000); } catch(e){ return; } if(r.cancel) return; if(r.error){ toast(r.error); return; }
       Object.entries(r.ui||{}).forEach(([k,v]) => localStorage.setItem(k, v)); renderPins(); loadTags();
       const c = r.counts; toast(`Geri yüklendi: ${c.notes} not, ${c.reminders} hatırlatma, ${c.marks} yıldız/etiket`); openSettings(); if(S.q||S.preset) search(); });
+    ch("stVers", e => save({vers_on:e.target.checked}, e.target.checked ? "Belgelerin önceki halleri saklanacak" : "Saklama durdu; daha önce saklananlar duruyor"));
+    on("stVersClr", () => modal("Saklanan önceki haller silinsin mi?", `<div class="note">${svg("undo")}<span>Belgelerinize dokunulmaz; yalnızca saklanan eski kopyaları silinir ve o hallere bir daha dönülemez.</span></div>`, [["Vazgeç",""],["Sil","pri"]], async i => { if(i===1){ await api("/api/versions", {op:"clear"}, null, 60000); toast("Saklanan önceki haller silindi"); } openSettings("veri"); }));
+    on("stAuto", () => { const L = st.backups||[];
+      modal("Hangi yedeğe dönülsün?", `<div class="bklist">${L.map((b,i)=>`<label><input type="radio" name="bk" value="${i}" ${i?"":"checked"}><div>${b.auto?"":"Geri yükleme öncesi · "}${fmtWhen(b.t)}<small>${fmtNum(b.notes)} not · ${fmtNum(b.marks)} yıldız/etiket · ${fmtNum(b.rem)} hatırlatma</small></div></label>`).join("")}</div>
+        <div class="note" style="margin-top:10px">${svg("undo")}<span>Yedekteki kayıtlar geri gelir. O günden sonra eklediğiniz yeni kayıtlar silinmez; aynı dosyanın notu değişmişse yedekteki hali yazılır.</span></div>`,
+        [["Vazgeç",""],["Geri yükle","pri"]], async i => { if(i!==1){ openSettings("veri"); return; }
+          const b = L[+($("#mB input[name=bk]:checked")||{}).value||0]; let r; try { r = await api("/api/importdata", {auto:b.f}, null, 60000); } catch(e){ toast("Geri yüklenemedi"); return; }
+          if(r.error){ toast(r.error); return; } loadTags(); const c = r.counts;
+          toast(`Geri yüklendi: ${c.notes+c.daynotes} not, ${c.reminders} hatırlatma, ${c.marks} yıldız/etiket`); openSettings("veri"); if(S.q||S.preset) search(); }); });
     on("stReread", () => modal("Belgeler baştan okunsun mu?", `<div class="note">${svg("scan")}<span>Belge içerik önbelleği silinip bütün belgeler yeniden okunur. Bilgisayarınızda birkaç dakika sürebilir; bu sırada içinde arama eksik sonuç verebilir.</span></div>`, [["Vazgeç",""],["Baştan oku","pri"]], async i => { if(i===1){ await api("/api/reread"); toast("Belgeler baştan okunuyor"); } }));
     on("stThumbs", async () => { const r = await api("/api/clearthumbs"); toast(`${fmtNum(r.count)} önizleme dosyası silindi`); openSettings(); });
     on("stClrRecent", () => { localStorage.removeItem(RKEY); toast("Son aramalar temizlendi"); });
@@ -2946,6 +2997,7 @@ function showMenu(x,y){
     + (del || !s.some(r=>!r.dir) ? "" : `<button data-a="phone">${svg("phone")}Telefona gönder (QR kod)</button>`)
     + `<hr><button data-a="copy">${svg("copy")}Tam yolu kopyala</button><button data-a="copyname">${svg("file")}Adını kopyala</button>`
     + `<button data-a="here">${svg("search")}Bu klasörün içinde ara</button>`
+    + (del || s.length!==1 || !VER_EXT.has(s[0].ext) ? "" : `<button data-a="vers">${svg("undo")}Önceki halleri…</button>`)
     + (del || s.length!==1 ? "" : `<button data-a="star">${svg("star")}${s[0].star?"Yıldızı kaldır":"Yıldızla"}</button>`)
     + `<button data-a="pin">${svg("pin")}Klasörü kenar çubuğuna sabitle</button>`
     + (del ? "" : `<hr>` + (s.length===1 ? `<button data-a="note">${svg("note")}${s[0].unote?"Notu düzenle":"Not ekle"}</button><button data-a="remind">${svg("bell")}${s[0].due?"Hatırlatmayı değiştir":"Hatırlat…"}</button>` : "")
@@ -2979,8 +3031,13 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------------- dizin durumu */
+let recShown = false;
 async function status(){
   let s; try { s = await api("/api/status", {}, "status", 10000); } catch(e){ return; }
+  if(s.recovered && !recShown && !$("#modal").classList.contains("open")){ recShown = true; const c = s.recovered.counts||{}, n = (c.notes||0)+(c.daynotes||0);
+    modal("Dosya listesi onarıldı", `<div class="note">${svg("shield")}<span>${s.recovered.why==="missing" ? "Dosya listesi bulunamadığı için" : "Dosya listesi bozulduğu için (ör. elektrik kesintisi)"} yeniden kuruldu. Dosyalarınıza bir şey olmadı.</span></div>
+      <div style="margin-top:10px">Yerinde olan kayıtlarınız: <b>${fmtNum(n)}</b> not, <b>${fmtNum(c.marks||0)}</b> yıldız/etiket, <b>${fmtNum(c.reminders||0)}</b> hatırlatma.</div>
+      <small style="display:block;color:var(--muted);margin-top:8px">Bilgisayar yeniden taranırken arama kısa süre eksik sonuç verebilir. Eksik bir şey görürseniz: Ayarlar › Veri ve gizlilik › Önceki bir güne dön.</small>`, [["Tamam","pri"]], () => api("/api/recovered")); }
   const bar=$("#idxBar");
   if(s.scan.running){ $("#idxT").textContent="Bilgisayar taranıyor"; $("#idxS").textContent=`${fmtNum(s.scan.count)} öğe bulundu…`; bar.className="bar ind"; bar.style.display="block"; }
   else if(s.cidx.running){ $("#idxT").textContent="Belgelerin içi okunuyor"; $("#idxS").textContent=s.cidx.total?`${fmtNum(s.cidx.done)} / ${fmtNum(s.cidx.total)} (resimlerdeki yazılar dahil)`:"Hazırlanıyor…";
